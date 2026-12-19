@@ -6,6 +6,7 @@ from sqlalchemy.engine import Connection
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.session import build_engine
+from app.modules.catalog import models as catalog_models  # noqa: F401
 from app.modules.restaurants import models as restaurant_models  # noqa: F401
 from app.modules.users import models as user_models  # noqa: F401
 

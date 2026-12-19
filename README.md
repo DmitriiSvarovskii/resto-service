@@ -1,6 +1,6 @@
 # Resto Service
 
-Асинхронный backend для Telegram Mini App. На этапе 3 доступны вход через Telegram, профиль, ресторан и диагностика.
+Асинхронный backend для Telegram Mini App. На этапе 4 доступны вход через Telegram, профиль, ресторан, публичный каталог и диагностика.
 
 ## Окружение
 
@@ -29,16 +29,18 @@ python -m ruff format --check app tests migrations scripts
 python -m pytest -q tests/unit
 APP_ENV=test python -m alembic upgrade head
 APP_ENV=test python -m alembic current
+APP_ENV=test python -m alembic check
 APP_ENV=test python -m pytest -q tests/integration
 python -m alembic upgrade head
 python -m alembic current
+python -m alembic check
 python -m scripts.init_restaurant
 python -m uvicorn app.main:create_app --factory --reload
 ```
 
 Unit-тесты подменяют проверку подключения. Pytest принудительно выбирает тестовый URL. Интеграционные тесты используют PostgreSQL и проверяют имя подключённой базы. При отсутствии или неверном адресе тестовой БД подключение блокируется. Для полного прогона с покрытием используйте `APP_ENV=test python -m pytest --cov=app --cov-report=term-missing`.
 
-Alembic current должен показать 0001 (head). При старте приложения схема не меняется.
+Alembic current должен показать 0002 (head). При старте приложения схема не меняется.
 
 Во втором терминале проверьте ответы.
 
@@ -66,6 +68,29 @@ APP_ENV=development DATABASE_URL=postgresql+asyncpg://127.0.0.1:1/unreachable py
 2. В локальном Swagger UI вызовите POST /api/v1/auth/telegram с телом {"initData":"..."} и свежей исходной строкой Telegram.WebApp.initData своего приложения. Неверная подпись даёт 401. Для автоматической проверки реальный бот не требуется.
 3. В Authorize вставьте только access_token. GET /api/v1/users/me возвращает профиль. PATCH по тому же адресу с {"phone":"+1 202 555 0123"} сохраняет номер в E.164. Попытка передать role даёт 422. После Logout запрос профиля даёт 401.
 4. После независимой проверки личности и Telegram ID выполните python -m scripts.first_admin. Дважды введите ID скрытым вводом. При наличии любого ADMIN операция заблокирована. Повторите GET профиля с действующим токеном и проверьте роль ADMIN.
+
+## Этап 4 · Демокаталог
+
+После миграции 0002 и инициализации одного ресторана можно заполнить демонстрационное меню. При первом запуске на пустом каталоге появятся 6 корней, 4 подкатегории, 21 товар и 5 групп. Повторный запуск сохраняет правки и добавляет отсутствующие демостроки. Физически удалённые демозаписи и привязки будут созданы снова. Настройки ресторана не меняются.
+
+```bash
+python -m scripts.seed_catalog
+python -m uvicorn app.main:create_app --factory --reload
+```
+
+В другом терминале выполните запросы без авторизации. Подставьте UUID из ответов /categories и /products.
+
+```bash
+API=http://127.0.0.1:8000/api/v1
+curl -sS "$API/menu"
+curl -sS "$API/categories"
+curl -sS "$API/categories/$CATEGORY_ID"
+curl -sS "$API/products?page=1&page_size=20"
+curl -sS "$API/products?category_id=$CATEGORY_ID&is_available=true&page=1&page_size=10"
+curl -sS "$API/products/$PRODUCT_ID"
+```
+
+В /menu корневой массив categories, у каждой категории children и products. Список /categories плоский с parent_id. В /products поля items, total, page, page_size и total_pages. Для 21 товара при page_size=20 ожидается total_pages=2. Если фильтр не нашёл товаров, total_pages=0. Фильтр по корню «Пицца» на свежих данных возвращает четыре товара. В карточке товара есть modifier_groups с массивами modifiers. Цены передаются строками в рублях. Проверка page_size=101 должна вернуть 422.
 
 ## Структура
 
