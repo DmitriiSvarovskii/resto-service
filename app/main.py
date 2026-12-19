@@ -31,6 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await engine.dispose()
 
     application = FastAPI(title=config.app_name, lifespan=lifespan)
+    application.state.settings = config
     application.add_middleware(
         CORSMiddleware,
         allow_origins=config.cors_origins,

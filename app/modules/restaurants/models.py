@@ -1,0 +1,67 @@
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, false, func, true
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+
+class Restaurant(Base):
+    __tablename__ = "restaurants"
+    __table_args__ = (
+        CheckConstraint("latitude BETWEEN -90 AND 90", name="latitude_range"),
+        CheckConstraint("longitude BETWEEN -180 AND 180", name="longitude_range"),
+        CheckConstraint("(latitude IS NULL) = (longitude IS NULL)", name="coordinate_pair"),
+        CheckConstraint("currency = 'RUB'", name="rub_only"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(String(2000))
+    address: Mapped[str | None] = mapped_column(String(500))
+    phone: Mapped[str | None] = mapped_column(String(16))
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric)
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric)
+    currency: Mapped[str] = mapped_column(String(3), server_default="RUB")
+    is_active: Mapped[bool] = mapped_column(server_default=true())
+    settings: Mapped["RestaurantSettings"] = relationship(lazy="raise")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class RestaurantSettings(Base):
+    __tablename__ = "restaurant_settings"
+    __table_args__ = (
+        CheckConstraint("cancellation_timeout_seconds >= 0", name="valid_timeout"),
+        CheckConstraint("max_cart_items > 0 AND max_cart_units > 0", name="positive_limits"),
+        CheckConstraint(
+            "delivery_fee >= 0 AND delivery_fee < 'Infinity'::numeric "
+            "AND delivery_fee = trunc(delivery_fee)",
+            name="whole_delivery_fee",
+        ),
+        CheckConstraint(
+            "minimum_delivery_order_amount >= 0 "
+            "AND minimum_delivery_order_amount < 'Infinity'::numeric "
+            "AND minimum_delivery_order_amount = trunc(minimum_delivery_order_amount)",
+            name="whole_minimum",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(ForeignKey("restaurants.id"), unique=True)
+    cancellation_timeout_seconds: Mapped[int] = mapped_column(server_default="300")
+    delivery_fee: Mapped[Decimal] = mapped_column(Numeric, server_default="200")
+    minimum_delivery_order_amount: Mapped[Decimal] = mapped_column(Numeric, server_default="1000")
+    max_cart_items: Mapped[int] = mapped_column(server_default="50")
+    max_cart_units: Mapped[int] = mapped_column(server_default="100")
+    accepting_orders: Mapped[bool] = mapped_column(server_default=false())
+    delivery_enabled: Mapped[bool] = mapped_column(server_default=true())
+    dine_in_enabled: Mapped[bool] = mapped_column(server_default=true())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

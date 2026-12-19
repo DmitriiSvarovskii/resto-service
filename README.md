@@ -1,6 +1,6 @@
 # Resto Service
 
-Асинхронный backend для Telegram Mini App. На этапе 2 доступны технические маршруты и OpenAPI. Бизнес-модули и ревизии схемы появятся позднее.
+Асинхронный backend для Telegram Mini App. На этапе 3 доступны вход через Telegram, профиль, ресторан и диагностика.
 
 ## Окружение
 
@@ -16,24 +16,29 @@ Python 3.13, PostgreSQL 16, macOS или Linux. Выполняйте коман�
 | DATABASE_URL | Основная БД, схема postgresql+asyncpg или postgresql |
 | TEST_DATABASE_URL | Отдельный URL базы resto_service_test_db без query-параметров |
 | CORS_ORIGINS | JSON-массив разрешённых источников или список через запятую, без звёздочки |
-| TELEGRAM_BOT_TOKEN, TELEGRAM_INIT_DATA_MAX_AGE_SECONDS | Токен бота и срок действия initData в секундах, резерв этапа 3 |
-| JWT_SECRET_KEY, JWT_ALGORITHM, JWT_ACCESS_TOKEN_EXPIRE_MINUTES | Ключ, алгоритм и срок действия JWT в минутах, резерв этапа 3 |
+| TELEGRAM_BOT_TOKEN, TELEGRAM_INIT_DATA_MAX_AGE_SECONDS | Токен бота и срок действия initData в секундах |
+| JWT_SECRET_KEY, JWT_ALGORITHM, JWT_ACCESS_TOKEN_EXPIRE_MINUTES | Ключ, алгоритм и срок действия JWT в минутах |
+
+Для приложения, Alembic и скриптов заполните TELEGRAM_BOT_TOKEN и JWT_SECRET_KEY (отдельный случайный секрет длиной от 32 символов). Поддерживается HS256. Сроки действия должны быть положительными. Не публикуйте секреты и initData.
 
 ## Проверка
 
 ```bash
-python -m ruff check app tests migrations
-python -m ruff format --check app tests migrations
+python -m ruff check app tests migrations scripts
+python -m ruff format --check app tests migrations scripts
 python -m pytest -q tests/unit
+APP_ENV=test python -m alembic upgrade head
 APP_ENV=test python -m alembic current
 APP_ENV=test python -m pytest -q tests/integration
+python -m alembic upgrade head
 python -m alembic current
+python -m scripts.init_restaurant
 python -m uvicorn app.main:create_app --factory --reload
 ```
 
 Unit-тесты подменяют проверку подключения. Pytest принудительно выбирает тестовый URL. Интеграционные тесты используют PostgreSQL и проверяют имя подключённой базы. При отсутствии или неверном адресе тестовой БД подключение блокируется. Для полного прогона с покрытием используйте `APP_ENV=test python -m pytest --cov=app --cov-report=term-missing`.
 
-Alembic current должен завершиться без ошибки. Пока ревизий нет, вывод может быть пустым. Когда появятся ревизии, применяйте их сначала к тестовой базе командой `APP_ENV=test python -m alembic upgrade head`, затем к основной через `python -m alembic upgrade head` при APP_ENV=development. При старте приложения схема не меняется.
+Alembic current должен показать 0001 (head). При старте приложения схема не меняется.
 
 Во втором терминале проверьте ответы.
 
@@ -52,6 +57,15 @@ APP_ENV=development DATABASE_URL=postgresql+asyncpg://127.0.0.1:1/unreachable py
 ```
 
 В другом терминале запросите /health и /ready на порту 8001. Ожидаются соответственно 200 и 503 с кодом DATABASE_UNAVAILABLE. Остановите процессы через Ctrl+C.
+
+## Проверка этапа 3
+
+Основная база выбирается при APP_ENV=development. Тестовой роли нужны права на временные таблицы. Интеграционные тесты используют синтетические подписи. Тест конкуренции создаёт запись со случайным Telegram ID и удаляет её после проверки.
+
+1. Запустите python -m scripts.init_restaurant повторно. GET /api/v1/restaurant должен вернуть ту же карточку Resto Service и settings с выключенным приёмом заказов. Контакты и адрес изначально не заполнены.
+2. В локальном Swagger UI вызовите POST /api/v1/auth/telegram с телом {"initData":"..."} и свежей исходной строкой Telegram.WebApp.initData своего приложения. Неверная подпись даёт 401. Для автоматической проверки реальный бот не требуется.
+3. В Authorize вставьте только access_token. GET /api/v1/users/me возвращает профиль. PATCH по тому же адресу с {"phone":"+1 202 555 0123"} сохраняет номер в E.164. Попытка передать role даёт 422. После Logout запрос профиля даёт 401.
+4. После независимой проверки личности и Telegram ID выполните python -m scripts.first_admin. Дважды введите ID скрытым вводом. При наличии любого ADMIN операция заблокирована. Повторите GET профиля с действующим токеном и проверьте роль ADMIN.
 
 ## Структура
 

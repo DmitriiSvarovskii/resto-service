@@ -2,7 +2,7 @@ import json
 import sys
 from typing import Annotated, Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -15,6 +15,11 @@ class Settings(BaseSettings):
 
     app_name: str = "Resto Service"
     app_env: str = "development"
+    telegram_bot_token: SecretStr = Field(min_length=1)
+    telegram_init_data_max_age_seconds: int = Field(default=300, gt=0)
+    jwt_secret_key: SecretStr = Field(min_length=32)
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    jwt_access_token_expire_minutes: int = Field(default=60, gt=0)
     debug: bool = False
     api_v1_prefix: Literal["/api/v1"] = "/api/v1"
     database_url: SecretStr
