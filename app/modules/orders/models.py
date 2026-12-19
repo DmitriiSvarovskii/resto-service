@@ -57,6 +57,15 @@ class Order(Base):
         UniqueConstraint("restaurant_id", "user_id", "idempotency_key"),
         Index("ix_orders_owner", "restaurant_id", "user_id", "created_at", "id"),
         Index("ix_orders_status", "restaurant_id", "status", "created_at", "id"),
+        Index("ix_orders_owner_status", "restaurant_id", "user_id", "status", "created_at", "id"),
+        Index(
+            "ix_orders_owner_mode",
+            "restaurant_id",
+            "user_id",
+            "fulfillment_type",
+            "created_at",
+            "id",
+        ),
         status_check("status"),
         money("subtotal", "orders"),
         money("delivery_fee", "orders"),
@@ -96,6 +105,9 @@ class Order(Base):
     subtotal: Mapped[Decimal] = mapped_column(Numeric)
     delivery_fee: Mapped[Decimal] = mapped_column(Numeric)
     total: Mapped[Decimal] = mapped_column(Numeric)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancellation_reason: Mapped[str | None] = mapped_column(String(500))
+    rejection_reason: Mapped[str | None] = mapped_column(String(500))
     cancellation_deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now())
@@ -165,6 +177,7 @@ class OrderStatusHistory(Base):
     __tablename__ = "order_status_history"
     __table_args__ = (
         ForeignKeyConstraint(["restaurant_id", "order_id"], ["orders.restaurant_id", "orders.id"]),
+        UniqueConstraint("order_id", "new_status", name="uq_order_reached_status"),
         Index("ix_order_history", "order_id", "created_at"),
         status_check("previous_status"),
         status_check("new_status"),

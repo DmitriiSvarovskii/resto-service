@@ -1,6 +1,6 @@
 # Resto Service
 
-Асинхронный backend для Telegram Mini App. На этапе 6 доступны вход через Telegram, профиль, ресторан, каталог, корзина, оформление заказов и диагностика.
+Асинхронный backend для Telegram Mini App. На этапе 7 доступны вход через Telegram, профиль, ресторан, каталог, корзина, оформление заказов, история, отмена и диагностика.
 
 ## Окружение
 
@@ -40,7 +40,7 @@ python -m uvicorn app.main:create_app --factory --reload
 
 Unit-тесты подменяют проверку подключения. Pytest принудительно выбирает тестовый URL. Интеграционные тесты используют PostgreSQL и проверяют имя подключённой базы. При отсутствии или неверном адресе тестовой БД подключение блокируется. Для полного прогона с покрытием используйте `APP_ENV=test python -m pytest --cov=app --cov-report=term-missing`.
 
-Alembic current должен показать 0004 (head). При старте приложения схема не меняется.
+Alembic current должен показать 0005 (head). При старте приложения схема не меняется.
 
 Во втором терминале проверьте ответы.
 
@@ -162,6 +162,32 @@ python -m scripts.cart_swagger
 8. Нажмите Enter во втором терминале для восстановления исходных настроек. Убедитесь через GET /api/v1/restaurant, что они восстановились. При аварийном завершении процесса восстановление не гарантировано. При постороннем изменении настроек скрипт откажется их перезаписывать. Тестовые заказы сохраняются.
 
 После проверки при обычном окружении основной базы выполните python -m alembic upgrade head, python -m alembic current и python -m alembic check. Скрипт изменения настроек в основном окружении не требуется.
+
+## Этап 7 · Статусы, история и отмена
+
+Проверьте изменения до запуска ручного сервера. Для теста ожидания блокировки нужны независимые подключения к тестовой PostgreSQL.
+
+```bash
+python -m ruff check app tests migrations scripts
+python -m ruff format --check app tests migrations scripts
+APP_ENV=test python -m alembic upgrade head
+APP_ENV=test python -m alembic current
+APP_ENV=test python -m alembic check
+APP_ENV=test python -m pytest -v tests/unit/test_transitions.py tests/integration/test_lifecycle.py
+APP_ENV=test python -m pytest -v --cov=app --cov-report=term-missing
+```
+
+### Ручная проверка
+
+1. Запустите init_restaurant и seed_catalog с APP_ENV=test, затем python -m scripts.cart_swagger. Авторизуйтесь в [Swagger UI](http://127.0.0.1:8001/docs) через POST /api/v1/auth/telegram с напечатанным JSON. В Authorize вставьте access_token. Оставьте сервер запущенным, поскольку перезапуск меняет тестового пользователя.
+2. Во втором терминале запустите python -m scripts.checkout_settings и оставьте на первом приглашении. По инструкции этапа 6 создайте DELIVERY и DINE_IN. Для каждого заново наполните корзину, вызовите preview и используйте отдельный Idempotency-Key. Сохраните оба UUID и cancellation_deadline_at.
+3. Проверьте GET /api/v1/orders с page_size=1 и page=1, затем page=2. Для двух заказов ожидается total_pages=2, новые первыми. Проверьте status=NEW, fulfillment_type=DELIVERY и сочетание фильтров. С page_size=101 ожидается 422.
+4. GET /api/v1/orders/{order_id} до истечения срока возвращает can_cancel=true для NEW. GET /api/v1/orders/{order_id}/history содержит начальную запись NEW с источником SYSTEM.
+5. До срока отмените первый заказ через POST /api/v1/orders/{order_id}/cancel с телом {"reason":"Передумал"}. Ожидаются CANCELLED, cancelled_at, cancellation_reason и can_cancel=false. В истории добавляется запись CUSTOMER. Повторный POST возвращает 409 ORDER_CANCELLATION_NOT_ALLOWED. Проверьте status=CANCELLED в списке.
+6. Второй заказ оставьте в NEW. Сравните карточку и список до и после cancellation_deadline_at. После срока can_cancel=false, статус остаётся NEW. POST отмены с {} возвращает 409 ORDER_CANCELLATION_EXPIRED. История не меняется. Завершите проверку в пределах 15 минут действия JWT. Если JWT и initData истекли, для нового тестового пользователя понадобится повторить сценарий с новыми заказами.
+7. Завершите оба приглашения checkout_settings, чтобы восстановить настройки тестовой БД. Остановите cart_swagger через Ctrl+C. Для административных переходов запустите APP_ENV=test python -m pytest -v tests/integration/test_lifecycle.py -k "progress or reject". Эти проверки вызывают сервис с тестовым ADMIN и удаляют созданные тестовые записи.
+
+После подтверждения результатов примените ревизию к основной БД по общей инструкции. Административных HTTP-маршрутов на этом этапе нет.
 
 ## Структура
 

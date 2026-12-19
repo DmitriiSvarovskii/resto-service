@@ -1,6 +1,6 @@
 # Resto Service — проект backend
 
-Этап 6. Реализованы инфраструктура, auth, users, restaurants, catalog, cart и оформление заказов. Управление статусами запланировано на этап 7. Бизнес-правила и переходы приведены в [требованиях](REQUIREMENTS.md).
+Этап 7. Реализованы инфраструктура, auth, users, restaurants, catalog, cart, оформление заказов и управление статусами. Административные переходы доступны на уровне сервиса. Бизнес-правила и переходы приведены в [требованиях](REQUIREMENTS.md).
 
 ## Границы приложения
 
@@ -65,6 +65,14 @@ POST /orders/preview читает корзину под разделяемыми
 
 Исторические значения читаются из orders, order_items и order_item_modifiers с пакетной загрузкой. Порядок строк и добавок сохраняется через position. Составные FK защищают принадлежность ресторану, каскадного удаления истории нет. Статус NEW записывается вместе с первой записью SYSTEM. Срок отмены рассчитывается от одного момента UTC. Внешний HTTP-обработчик выполняет единственный commit после формирования ответа.
 
+## Жизненный цикл заказа · ревизия 0005
+
+orders.transitions задаёт правила переходов и общую проверку срока отмены. can_cancel — вычисляемое поле Pydantic в карточке и краткой записи. При каждом чтении оно учитывает текущий момент UTC и сохранённый срок. Исторический состав загружается только для полной карточки.
+
+orders.lifecycle.change_status получает заказ текущего ресторана через SELECT FOR UPDATE с populate_existing. Для клиентской операции запрос также ограничен владельцем. Затем сервис перечитывает инициатора под FOR SHARE, проверяет активность и при административном вызове роль ADMIN. Время определяется после получения блокировок. Проверка перехода, обновление заказа и добавление истории используют одну AsyncSession. Сервис делает flush, транзакцию фиксирует внешний обработчик. При ошибке изменения откатываются.
+
+Список использует запрос количества и запрос страницы с агрегацией order_items только по выбранным заказам. Сортировка по created_at DESC, id DESC. Ревизия 0005 дополняет индекс владельца индексами для фильтров status и fulfillment_type. История использует существующий индекс (order_id, created_at), при одинаковом времени сортируется по id. UNIQUE (order_id, new_status) защищает от дублирования, поскольку возврат в пройденные состояния запрещён.
+
 ## Связи
 
 ```mermaid
@@ -110,7 +118,7 @@ erDiagram
 | Cart | version BIGINT, UNIQUE (user_id, restaurant_id). При очистке сохраняется сама строка |
 | CartItem | cart_id, product_id, quantity ≥ 1, unit_price_at_selection с учётом добавок для сравнения с текущей ценой. UNIQUE (cart_id, product_id, selection_key), где selection_key — SHA-256 отсортированных 16-байтных UUID выбранных вариантов |
 | CartItemModifier | PK id, UNIQUE (cart_item_id, modifier_id) |
-| Order | user_id, restaurant_id, order_number, status, fulfillment_type, customer_name, customer_phone, customer_comment, courier_comment, delivery_address, delivery_latitude, delivery_longitude, table_number, subtotal, delivery_fee, total, currency, cancellation_deadline_at, idempotency_key, request_hash |
+| Order | user_id, restaurant_id, order_number, status, fulfillment_type, customer_name, customer_phone, customer_comment, courier_comment, delivery_address, delivery_latitude, delivery_longitude, table_number, subtotal, delivery_fee, total, currency, cancellation_deadline_at, cancelled_at, cancellation_reason, rejection_reason, idempotency_key, request_hash |
 | OrderItem | order_id, product_id, product_name, product_price до добавок, quantity ≥ 1, modifiers_total и unit_total на единицу, item_total за строку |
 | OrderItemModifier | order_item_id, modifier_id, modifier_name, modifier_group_name, price_delta. Уникальная пара позиции и модификатора |
 | OrderStatusHistory | order_id, previous_status (NULL только при создании), new_status, actor_user_id (NULL для SYSTEM), source, comment, created_at |
@@ -143,7 +151,7 @@ CHECK для допустимых статусов, ролей и типов, п
 | Витрина | GET /restaurant, /menu, /categories, /categories/{category_id}, /products, /products/{product_id} |
 | Корзина | GET, DELETE /cart · POST /cart/items · PATCH, DELETE /cart/items/{item_id} |
 | Заказы | POST /orders/preview, POST /orders, GET /orders/{order_id} |
-| Заказы · этап 7 | GET /orders, GET /orders/{order_id}/history, POST /orders/{order_id}/cancel |
+| История и отмена | GET /orders, GET /orders/{order_id}/history, POST /orders/{order_id}/cancel |
 | Управление | GET, PATCH /admin/restaurant и /admin/settings |
 | Очередь | GET /admin/orders, /admin/orders/{order_id} · PATCH /admin/orders/{order_id}/status |
 | Каталог | Для каждого ресурса categories, products, modifier-groups под /admin — GET и POST коллекции, PATCH и DELETE по /{id} |

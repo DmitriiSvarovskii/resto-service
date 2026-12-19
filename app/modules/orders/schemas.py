@@ -3,8 +3,9 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
+from app.modules.orders import transitions
 from app.modules.orders.models import Fulfillment, Status
 from app.modules.restaurants.schemas import Rubles
 from app.modules.users.schemas import ProfileUpdate
@@ -91,13 +92,27 @@ class ItemSnapshot(BaseModel):
     modifiers: list[ModifierSnapshot]
 
 
-class OrderView(Amounts):
+class OrderHeader(Amounts):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
     order_number: int
-    restaurant_id: UUID
     status: Status
+    cancellation_deadline_at: datetime
+    created_at: datetime
+    updated_at: datetime
+
+    @computed_field
+    @property
+    def can_cancel(self) -> bool:
+        error = transitions.cancellation_error(
+            self.status, self.cancellation_deadline_at, transitions.now_utc()
+        )
+        return error is None
+
+
+class OrderView(OrderHeader):
+    restaurant_id: UUID
     customer_name: str
     customer_phone: str
     customer_comment: str | None
@@ -106,7 +121,42 @@ class OrderView(Amounts):
     delivery_latitude: Decimal | None
     delivery_longitude: Decimal | None
     table_number: str | None
-    cancellation_deadline_at: datetime
-    created_at: datetime
-    updated_at: datetime
+    cancelled_at: datetime | None
+    cancellation_reason: str | None
+    rejection_reason: str | None
     items: list[ItemSnapshot]
+
+
+class OrderSummary(OrderHeader):
+    total_items: int
+    total_units: int
+
+
+class OrderPage(BaseModel):
+    items: list[OrderSummary]
+    total: int
+    page: int
+    page_size: int = Field(ge=1)
+
+    @computed_field
+    @property
+    def total_pages(self) -> int:
+        return (self.total + self.page_size - 1) // self.page_size
+
+
+class Cancellation(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class HistoryEntry(BaseModel):
+    previous_status: Status | None
+    new_status: Status
+    source: Literal["SYSTEM", "CUSTOMER", "ADMIN"]
+    comment: str | None
+    created_at: datetime
+
+
+class History(BaseModel):
+    items: list[HistoryEntry]
