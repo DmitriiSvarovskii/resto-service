@@ -1,6 +1,6 @@
 # Resto Service — проект backend
 
-Этап 4. Реализованы инфраструктура, auth, users, restaurants и catalog. Корзина и заказы остаются проектом. Бизнес-правила и переходы приведены в [требованиях](REQUIREMENTS.md).
+Этап 5. Реализованы инфраструктура, auth, users, restaurants, catalog и cart. Заказы остаются проектом. Бизнес-правила и переходы приведены в [требованиях](REQUIREMENTS.md).
 
 ## Границы приложения
 
@@ -49,6 +49,14 @@ GET /restaurant загружает единственную карточку с 
 
 Демоданные создаются в одной транзакции под блокировкой ресторана. UUIDv5 зависят от ресторана и ключа демозаписи. INSERT ON CONFLICT DO NOTHING сохраняет изменения существующих строк.
 
+## Корзина · ревизия 0003
+
+Владелец определяется через CurrentUser. Проверка пользователя открывает транзакцию AsyncSession. HTTP-обработчик записи фиксирует её один раз после формирования CartView. При ошибке закрытие сессии откатывает изменения. Модуль cart не делает commit в сервисе и репозитории. Для будущего оформления можно повторно использовать lock_restaurant, lock_cart, view и clear в одной транзакции с заказом. Очистка дочерних строк требует также увеличить версию корзины.
+
+GET берёт разделяемые блокировки ресторана и существующей корзины. Запись соблюдает порядок из раздела транзакций. После ожидания блокировки корзина перечитывается. Для сохранения недоступных позиций читаются исходные товары и выбранные варианты, затем пакетно загружаются видимые карточки каталога. catalog.unit_price проверяет актуальную конфигурацию. Ошибка конкретной строки передаётся в issues. Изменения каталога не увеличивают версию корзины.
+
+Внешние ключи включают restaurant_id. Для ссылки на modifiers добавлено UNIQUE (restaurant_id, id). Удаление корзины каскадно удаляет её позиции, удаление позиции — её выбранные варианты. Физическое удаление используемых товаров и модификаторов запрещено.
+
 ## Связи
 
 ```mermaid
@@ -92,8 +100,8 @@ erDiagram
 | Modifier | modifier_group_id, название, price_delta, sort_order, is_active, is_available |
 | ProductModifierGroup | PK (product_id, modifier_group_id), sort_order для конкретного товара |
 | Cart | version BIGINT, UNIQUE (user_id, restaurant_id). При очистке сохраняется сама строка |
-| CartItem | cart_id, product_id, quantity ≥ 1, unit_price_at_selection с учётом добавок для сравнения с текущей ценой. Идентичность проверяет сервис под блокировкой корзины |
-| CartItemModifier | PK (cart_item_id, modifier_id) |
+| CartItem | cart_id, product_id, quantity ≥ 1, unit_price_at_selection с учётом добавок для сравнения с текущей ценой. UNIQUE (cart_id, product_id, selection_key), где selection_key — SHA-256 отсортированных 16-байтных UUID выбранных вариантов |
+| CartItemModifier | PK id, UNIQUE (cart_item_id, modifier_id) |
 | Order | user_id, restaurant_id, order_number, status, fulfillment_type, customer_phone, customer_comment, courier_comment, delivery_address, delivery_latitude, delivery_longitude, table_number, subtotal, delivery_fee, total, currency, cancellation_deadline_at, cancelled_at, cancellation_reason, idempotency_key, request_hash |
 | OrderItem | order_id, product_id, product_name, unit_price до добавок, quantity ≥ 1, modifiers_total на единицу, total за строку |
 | OrderItemModifier | order_item_id, modifier_id, modifier_name, price_delta. Уникальная пара позиции и модификатора |

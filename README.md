@@ -1,6 +1,6 @@
 # Resto Service
 
-Асинхронный backend для Telegram Mini App. На этапе 4 доступны вход через Telegram, профиль, ресторан, публичный каталог и диагностика.
+Асинхронный backend для Telegram Mini App. На этапе 5 доступны вход через Telegram, профиль, ресторан, публичный каталог, корзина и диагностика.
 
 ## Окружение
 
@@ -40,7 +40,7 @@ python -m uvicorn app.main:create_app --factory --reload
 
 Unit-тесты подменяют проверку подключения. Pytest принудительно выбирает тестовый URL. Интеграционные тесты используют PostgreSQL и проверяют имя подключённой базы. При отсутствии или неверном адресе тестовой БД подключение блокируется. Для полного прогона с покрытием используйте `APP_ENV=test python -m pytest --cov=app --cov-report=term-missing`.
 
-Alembic current должен показать 0002 (head). При старте приложения схема не меняется.
+Alembic current должен показать 0003 (head). При старте приложения схема не меняется.
 
 Во втором терминале проверьте ответы.
 
@@ -91,6 +91,35 @@ curl -sS "$API/products/$PRODUCT_ID"
 ```
 
 В /menu корневой массив categories, у каждой категории children и products. Список /categories плоский с parent_id. В /products поля items, total, page, page_size и total_pages. Для 21 товара при page_size=20 ожидается total_pages=2. Если фильтр не нашёл товаров, total_pages=0. Фильтр по корню «Пицца» на свежих данных возвращает четыре товара. В карточке товара есть modifier_groups с массивами modifiers. Цены передаются строками в рублях. Проверка page_size=101 должна вернуть 422.
+
+## Этап 5 · Проверка корзины без Telegram Mini App
+
+Сначала примените миграции к тестовой БД и выполните тесты. Для ручной проверки используйте только локальную тестовую базу с одним рестораном.
+
+```bash
+APP_ENV=test python -m alembic upgrade head
+APP_ENV=test python -m alembic check
+APP_ENV=test python -m pytest -v --cov=app --cov-report=term-missing
+APP_ENV=test python -m scripts.init_restaurant
+APP_ENV=test python -m scripts.seed_catalog
+python -m scripts.cart_swagger
+```
+
+Скрипт работает в интерактивном терминале, принудительно выбирает resto_service_test_db и слушает только 127.0.0.1:8001. Ключи бота и JWT случайны для каждого запуска. Не пересылайте выведенные данные и JWT. Не открывайте сервер наружу.
+
+1. В [Swagger UI](http://127.0.0.1:8001/docs) передайте напечатанный JSON в POST /api/v1/auth/telegram в течение 5 минут. В Authorize вставьте только access_token. Он действует 15 минут. После остановки процесса ключи теряются, тестовые записи сохраняются. Новый запуск создаёт новую тестовую личность.
+2. GET /api/v1/cart должен вернуть items=[], subtotal="0", version=0. В GET /api/v1/menu найдите «Маргариту», её размер «25 см» и добавку «Сыр».
+3. В POST /api/v1/cart/items замените значения в примере на UUID соответствующих объектов.
+
+```json
+{"product_id":"PRODUCT_UUID","quantity":2,"modifier_ids":["SIZE_UUID","CHEESE_UUID"]}
+```
+
+На исходных демоданных unit_total="540", subtotal="1080". При выключенном приёме заказов can_checkout=false и в issues есть RESTAURANT_NOT_ACCEPTING_ORDERS. Повторите POST с обратным порядком UUID. Ожидается одна строка из четырёх единиц.
+4. Возьмите id позиции из items. PATCH /api/v1/cart/items/{item_id} с {"quantity":1} сохраняет добавки. Затем {"modifier_ids":["SIZE_UUID"]} оставляет только размер и снижает subtotal до "450". Пустой выбор для этой пиццы даёт 422.
+5. DELETE /api/v1/cart/items/{item_id} удаляет строку. Повторите POST и вызовите DELETE /api/v1/cart. Корзина останется пустой с тем же id. После Logout GET /api/v1/cart возвращает 401. Остановите процесс через Ctrl+C.
+
+На основной БД применяйте миграцию только после проверки тестовой базы. Тестовые ключи для основного приложения недействительны.
 
 ## Структура
 

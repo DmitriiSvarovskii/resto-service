@@ -87,6 +87,7 @@ class ModifierGroup(CatalogEntry, Base):
 class Modifier(CatalogEntry, Base):
     __tablename__ = "modifiers"
     __table_args__ = (
+        UniqueConstraint("restaurant_id", "id", name="uq_modifier_scope"),
         ForeignKeyConstraint(
             ["restaurant_id", "modifier_group_id"],
             ["modifier_groups.restaurant_id", "modifier_groups.id"],
