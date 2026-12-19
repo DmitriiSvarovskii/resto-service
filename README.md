@@ -1,6 +1,6 @@
 # Resto Service
 
-Асинхронный backend для Telegram Mini App. На этапе 5 доступны вход через Telegram, профиль, ресторан, публичный каталог, корзина и диагностика.
+Асинхронный backend для Telegram Mini App. На этапе 6 доступны вход через Telegram, профиль, ресторан, каталог, корзина, оформление заказов и диагностика.
 
 ## Окружение
 
@@ -40,7 +40,7 @@ python -m uvicorn app.main:create_app --factory --reload
 
 Unit-тесты подменяют проверку подключения. Pytest принудительно выбирает тестовый URL. Интеграционные тесты используют PostgreSQL и проверяют имя подключённой базы. При отсутствии или неверном адресе тестовой БД подключение блокируется. Для полного прогона с покрытием используйте `APP_ENV=test python -m pytest --cov=app --cov-report=term-missing`.
 
-Alembic current должен показать 0003 (head). При старте приложения схема не меняется.
+Alembic current должен показать 0004 (head). При старте приложения схема не меняется.
 
 Во втором терминале проверьте ответы.
 
@@ -120,6 +120,48 @@ python -m scripts.cart_swagger
 5. DELETE /api/v1/cart/items/{item_id} удаляет строку. Повторите POST и вызовите DELETE /api/v1/cart. Корзина останется пустой с тем же id. После Logout GET /api/v1/cart возвращает 401. Остановите процесс через Ctrl+C.
 
 На основной БД применяйте миграцию только после проверки тестовой базы. Тестовые ключи для основного приложения недействительны.
+
+## Этап 6 · Оформление заказа
+
+Работайте с выделенной тестовой базой без других запущенных тестов. Перед миграцией основной базы проверьте тестовую.
+
+```bash
+python -m ruff check app tests migrations scripts
+python -m ruff format --check app tests migrations scripts
+APP_ENV=test python -m alembic upgrade head
+APP_ENV=test python -m alembic current
+APP_ENV=test python -m alembic check
+APP_ENV=test python -m pytest -v --cov=app --cov-report=term-missing
+APP_ENV=test python -m scripts.init_restaurant
+APP_ENV=test python -m scripts.seed_catalog
+python -m scripts.cart_swagger
+```
+
+1. Используйте [Swagger UI](http://127.0.0.1:8001/docs) и шаги входа этапа 5. Добавьте две «Маргариты» с размером «25 см» и сыром одной операцией. Сохраните тело запроса для второго добавления. На исходных данных subtotal равен 1080 ₽.
+2. Выполните POST /api/v1/orders/preview с {"fulfillment_type":"DELIVERY"}. При выключенном приёме ожидаются HTTP 200, can_checkout=false и RESTAURANT_NOT_ACCEPTING_ORDERS. Попытка POST /api/v1/orders с телом ниже и ключом demo-1 должна вернуть 409 и сохранить корзину.
+3. Во втором терминале из корня проекта в активированном окружении выполните python -m scripts.checkout_settings. Скрипт принудительно использует test и сверяет current_database() с resto_service_test_db. Он сохраняет исходные значения в памяти и включает приём. Оставьте его на первом приглашении.
+4. Повторите preview. Проверьте can_checkout=true. В POST /api/v1/orders задайте заголовок Idempotency-Key со значением demo-1. Перенесите cart_version и все три суммы из свежего preview. Пример для исходного демокаталога:
+
+```json
+{
+  "fulfillment_type": "DELIVERY",
+  "customer_phone": "+12025550123",
+  "delivery_address": "Тестовый адрес",
+  "delivery_latitude": 55.7558,
+  "delivery_longitude": 37.6176,
+  "cart_version": 1,
+  "expected_subtotal": "1080",
+  "expected_delivery_fee": "200",
+  "expected_total": "1280"
+}
+```
+
+5. Ожидается 201 с NEW и сроком отмены. Повторите тот же запрос с тем же ключом без повторного заполнения. Ожидается 200 с теми же id и order_number. Смена комментария при старом ключе даёт 409 IDEMPOTENCY_CONFLICT. GET /api/v1/orders/{order_id} принимает UUID. GET /api/v1/cart должен показать пустую корзину с увеличенной версией.
+6. Добавьте те же товары снова, выполните preview и подготовьте новое тело с текущей версией. Нажмите Enter во втором терминале для увеличения тарифа на 1 ₽. Отправьте подготовленное тело с ключом demo-2. Ожидается 409 CART_PRICE_CHANGED с новым расчётом в error.details.preview. Корзина сохранена.
+7. Для проверки DINE_IN запросите preview с этим типом. Удалите все поля доставки из тела, укажите необязательный table_number строкой, перенесите новые суммы с нулевым тарифом и используйте новый ключ demo-3.
+8. Нажмите Enter во втором терминале для восстановления исходных настроек. Убедитесь через GET /api/v1/restaurant, что они восстановились. При аварийном завершении процесса восстановление не гарантировано. При постороннем изменении настроек скрипт откажется их перезаписывать. Тестовые заказы сохраняются.
+
+После проверки при обычном окружении основной базы выполните python -m alembic upgrade head, python -m alembic current и python -m alembic check. Скрипт изменения настроек в основном окружении не требуется.
 
 ## Структура
 

@@ -1,6 +1,6 @@
 # Resto Service — проект backend
 
-Этап 5. Реализованы инфраструктура, auth, users, restaurants, catalog и cart. Заказы остаются проектом. Бизнес-правила и переходы приведены в [требованиях](REQUIREMENTS.md).
+Этап 6. Реализованы инфраструктура, auth, users, restaurants, catalog, cart и оформление заказов. Управление статусами запланировано на этап 7. Бизнес-правила и переходы приведены в [требованиях](REQUIREMENTS.md).
 
 ## Границы приложения
 
@@ -57,6 +57,14 @@ GET берёт разделяемые блокировки ресторана и
 
 Внешние ключи включают restaurant_id. Для ссылки на modifiers добавлено UNIQUE (restaurant_id, id). Удаление корзины каскадно удаляет её позиции, удаление позиции — её выбранные варианты. Физическое удаление используемых товаров и модификаторов запрещено.
 
+## Оформление · ревизия 0004
+
+POST /orders/preview читает корзину под разделяемыми блокировками без записи. POST /orders берёт Restaurant FOR SHARE, затем Cart FOR UPDATE и после повторной проверки ключа User FOR NO KEY UPDATE для проверки активности, чтения актуального профиля и сохранения телефона. Будущие изменения настроек и каталога обязаны сначала брать Restaurant FOR UPDATE в той же транзакции. Прямые записи в обход этого протокола не защищены разделяемой блокировкой ресторана.
+
+Номер выдаёт общая PostgreSQL IDENTITY на BIGINT. UNIQUE (restaurant_id, order_number) и UNIQUE (restaurant_id, user_id, idempotency_key) обеспечивают уникальность. Ключ — 1–128 видимых ASCII-символов без пробелов. SHA-256 вычисляется по нормализованному телу запроса. Для созданного заказа ответ 201, для повтора 200. Конфликты версии и цен возвращают 409 с details.cart и details.preview. Неуспешная попытка не записывает ключ.
+
+Исторические значения читаются из orders, order_items и order_item_modifiers с пакетной загрузкой. Порядок строк и добавок сохраняется через position. Составные FK защищают принадлежность ресторану, каскадного удаления истории нет. Статус NEW записывается вместе с первой записью SYSTEM. Срок отмены рассчитывается от одного момента UTC. Внешний HTTP-обработчик выполняет единственный commit после формирования ответа.
+
 ## Связи
 
 ```mermaid
@@ -102,10 +110,10 @@ erDiagram
 | Cart | version BIGINT, UNIQUE (user_id, restaurant_id). При очистке сохраняется сама строка |
 | CartItem | cart_id, product_id, quantity ≥ 1, unit_price_at_selection с учётом добавок для сравнения с текущей ценой. UNIQUE (cart_id, product_id, selection_key), где selection_key — SHA-256 отсортированных 16-байтных UUID выбранных вариантов |
 | CartItemModifier | PK id, UNIQUE (cart_item_id, modifier_id) |
-| Order | user_id, restaurant_id, order_number, status, fulfillment_type, customer_phone, customer_comment, courier_comment, delivery_address, delivery_latitude, delivery_longitude, table_number, subtotal, delivery_fee, total, currency, cancellation_deadline_at, cancelled_at, cancellation_reason, idempotency_key, request_hash |
-| OrderItem | order_id, product_id, product_name, unit_price до добавок, quantity ≥ 1, modifiers_total на единицу, total за строку |
-| OrderItemModifier | order_item_id, modifier_id, modifier_name, price_delta. Уникальная пара позиции и модификатора |
-| OrderStatusHistory | order_id, previous_status (NULL только при создании), new_status, changed_by_user_id (NULL для SYSTEM), change_source, comment, created_at |
+| Order | user_id, restaurant_id, order_number, status, fulfillment_type, customer_name, customer_phone, customer_comment, courier_comment, delivery_address, delivery_latitude, delivery_longitude, table_number, subtotal, delivery_fee, total, currency, cancellation_deadline_at, idempotency_key, request_hash |
+| OrderItem | order_id, product_id, product_name, product_price до добавок, quantity ≥ 1, modifiers_total и unit_total на единицу, item_total за строку |
+| OrderItemModifier | order_item_id, modifier_id, modifier_name, modifier_group_name, price_delta. Уникальная пара позиции и модификатора |
+| OrderStatusHistory | order_id, previous_status (NULL только при создании), new_status, actor_user_id (NULL для SYSTEM), source, comment, created_at |
 
 Контекст ресторана задаёт сервер по единственной записи MVP. При неоднозначности конфигурации операции блокируются. Все выборки ограничены этим контекстом. Для связей между ветвями дерева данных дублируем restaurant_id в зависимых таблицах и применяем составные FK на (restaurant_id, id) с соответствующими UNIQUE у родителей. Это защищает родительство категорий, привязки групп и состав корзины и заказа от смешивания ресторанов.
 
@@ -134,7 +142,8 @@ CHECK для допустимых статусов, ролей и типов, п
 | Профиль | GET, PATCH /users/me |
 | Витрина | GET /restaurant, /menu, /categories, /categories/{category_id}, /products, /products/{product_id} |
 | Корзина | GET, DELETE /cart · POST /cart/items · PATCH, DELETE /cart/items/{item_id} |
-| Заказы | POST, GET /orders · GET /orders/{order_id}, /orders/{order_id}/history · POST /orders/{order_id}/cancel |
+| Заказы | POST /orders/preview, POST /orders, GET /orders/{order_id} |
+| Заказы · этап 7 | GET /orders, GET /orders/{order_id}/history, POST /orders/{order_id}/cancel |
 | Управление | GET, PATCH /admin/restaurant и /admin/settings |
 | Очередь | GET /admin/orders, /admin/orders/{order_id} · PATCH /admin/orders/{order_id}/status |
 | Каталог | Для каждого ресурса categories, products, modifier-groups под /admin — GET и POST коллекции, PATCH и DELETE по /{id} |
