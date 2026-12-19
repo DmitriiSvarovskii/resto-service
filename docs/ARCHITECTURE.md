@@ -1,0 +1,114 @@
+# Resto Service — проект backend
+
+Этап 1. Согласованный проект. Бизнес-правила и переходы приведены в [требованиях](REQUIREMENTS.md).
+
+## Границы приложения
+
+Модульный монолит на Python 3.13 и FastAPI под Uvicorn. Единая PostgreSQL 16 позволяет атомарно оформить заказ без распределённых транзакций. SQLAlchemy 2.0 Async через asyncpg, схема только через Alembic. Локальная среда macOS, целевая Linux.
+
+| Планируемый путь | Ответственность |
+|---|---|
+| app/main.py | Сборка приложения, CORS, жизненный цикл движка, технические маршруты |
+| app/core/ | Pydantic Settings, безопасность, исключения, логирование |
+| app/db/ | Общая ORM-база, движок, фабрика AsyncSession |
+| app/api/ | Версионирование, зависимости FastAPI, текущий пользователь и контекст ресторана |
+| app/modules/auth/ | Telegram initData и выпуск JWT через PyJWT |
+| app/modules/users/ | Профиль, активность, роли, телефоны через phonenumbers |
+| app/modules/restaurants/ | Карточка ресторана и настройки |
+| app/modules/catalog/ | Дерево меню, состав товара, проверка выбора и расчёт цены единицы |
+| app/modules/cart/ | Состав, объединение, актуальный расчёт и ограничения |
+| app/modules/orders/ | Оформление, снимки, переходы, история и отмена |
+| migrations/, alembic.ini | Версии схемы и конфигурация Alembic |
+| scripts/ | Идемпотентные демоданные и назначение первого ADMIN по Telegram ID существующего пользователя с проверкой личности владельцем |
+| tests/ | Pytest, pytest-asyncio, HTTPX, pytest-cov |
+| docs/, README.md, .env.example | Проектные решения, инструкции запуска и безопасные примеры переменных |
+
+Единственный список зависимостей — requirements.txt. Настройки Ruff, Pytest и покрытия — pyproject.toml.
+
+Внутри модуля router принимает схемы Pydantic v2 и вызывает типизированный service. Repository выполняет запросы к ORM, без commit. Модели и перечисления локальны модулю. Файлы добавляются по необходимости. Административные маршруты используют те же сервисы. Зависимости направлены от orders к cart и restaurants, от cart к catalog, от auth к users. Общие правила выбора и цен используются и при оформлении.
+
+## Связи
+
+```mermaid
+erDiagram
+    Restaurant ||--|| RestaurantSettings : configures
+    Restaurant ||--o{ Category : contains
+    Category o|--o{ Category : parents
+    Category ||--o{ Product : lists
+    Restaurant ||--o{ ModifierGroup : owns
+    ModifierGroup ||--o{ Modifier : contains
+    Product ||--o{ ProductModifierGroup : allows
+    ModifierGroup ||--o{ ProductModifierGroup : assigned
+    User ||--o{ Cart : owns
+    Restaurant ||--o{ Cart : scopes
+    Cart ||--o{ CartItem : holds
+    Product ||--o{ CartItem : selected
+    CartItem ||--o{ CartItemModifier : includes
+    Modifier ||--o{ CartItemModifier : selected
+    User ||--o{ Order : places
+    Restaurant ||--o{ Order : receives
+    Order ||--|{ OrderItem : contains
+    Product ||--o{ OrderItem : origin
+    OrderItem ||--o{ OrderItemModifier : includes
+    Modifier ||--o{ OrderItemModifier : origin
+    Order ||--|{ OrderStatusHistory : records
+    User o|--o{ OrderStatusHistory : changes
+```
+
+## Данные и ограничения
+
+Основные PK — UUID, у связок достаточно составного PK. Время — TIMESTAMPTZ в UTC, у изменяемых записей created_at и updated_at. Денежные поля — NUMERIC и Decimal, в JSON строки целых рублей. Дробные суммы отклоняются до записи, CHECK (amount = trunc(amount)) для каждого денежного поля без автоматического округления. Валюта фиксируется в заказе. Для обязательных полей NOT NULL, для ссылок FK. Исторические ссылки защищены от каскадного удаления.
+
+| Модель | Поля и инварианты |
+|---|---|
+| User | Уникальный telegram_id BIGINT, username, first_name, last_name, phone, role, is_active |
+| Restaurant | Название, описание, адрес, координаты, телефон, currency, is_active |
+| RestaurantSettings | Уникальный restaurant_id, max_cart_items и max_cart_units (> 0), accepting_orders, delivery_enabled, dine_in_enabled, неотрицательные cancellation_timeout_seconds, delivery_fee и minimum_delivery_order_amount. Создаётся вместе с рестораном |
+| Category | restaurant_id, nullable parent_id, название, описание, image_url, sort_order, is_active. Запрет ссылки на себя |
+| Product | category_id, название, описание, image_url, weight, sort_order, price ≥ 0, is_active, is_available |
+| ModifierGroup | restaurant_id, название, описание, sort_order, is_active, 0 ≤ min_selections ≤ max_selections |
+| Modifier | modifier_group_id, название, price_delta, sort_order, is_active, is_available |
+| ProductModifierGroup | PK (product_id, modifier_group_id), sort_order для конкретного товара |
+| Cart | version BIGINT, UNIQUE (user_id, restaurant_id). При очистке сохраняется сама строка |
+| CartItem | cart_id, product_id, quantity ≥ 1, unit_price_at_selection с учётом добавок для сравнения с текущей ценой. Идентичность проверяет сервис под блокировкой корзины |
+| CartItemModifier | PK (cart_item_id, modifier_id) |
+| Order | user_id, restaurant_id, order_number, status, fulfillment_type, customer_phone, customer_comment, courier_comment, delivery_address, delivery_latitude, delivery_longitude, table_number, subtotal, delivery_fee, total, currency, cancellation_deadline_at, cancelled_at, cancellation_reason, idempotency_key, request_hash |
+| OrderItem | order_id, product_id, product_name, unit_price до добавок, quantity ≥ 1, modifiers_total на единицу, total за строку |
+| OrderItemModifier | order_item_id, modifier_id, modifier_name, price_delta. Уникальная пара позиции и модификатора |
+| OrderStatusHistory | order_id, previous_status (NULL только при создании), new_status, changed_by_user_id (NULL для SYSTEM), change_source, comment, created_at |
+
+Контекст ресторана задаёт сервер по единственной записи MVP. При неоднозначности конфигурации операции блокируются. Все выборки ограничены этим контекстом. Для связей между ветвями дерева данных дублируем restaurant_id в зависимых таблицах и применяем составные FK на (restaurant_id, id) с соответствующими UNIQUE у родителей. Это защищает родительство категорий, привязки групп и состав корзины и заказа от смешивания ресторанов.
+
+CHECK для допустимых статусов, ролей и типов, парности координат, диапазонов и полей по типу получения. Суммы строк, subtotal, delivery_fee и total неотрицательны, total = subtotal + delivery_fee. Сервис сверяет агрегаты по дочерним строкам. Номер из последовательности PostgreSQL с UNIQUE (restaurant_id, order_number) допускает пропуски и исключает гонку MAX + 1.
+
+Индексы для списка заказов по (restaurant_id, user_id, created_at, id) и очереди по (restaurant_id, status, created_at, id), истории по (order_id, created_at), дерева и товаров по родителю и sort_order. Индексировать FK без подходящего индекса. Для коллекций использовать пакетную загрузку selectinload, для предков — рекурсивный CTE, чтобы исключить N+1.
+
+## Транзакции и конкуренция
+
+Одна AsyncSession на запрос. Внешний сценарий открывает транзакцию до первого запроса к БД, включая проверку прав. Вложенные операции используют ту же сессию. При исключении откат всей операции. Ответ об успехе после commit.
+
+1. Вход обновляет Telegram-поля через upsert по telegram_id, сохраняя роль, телефон и активность. Токен выдаётся после успешной фиксации.
+2. Запись настроек и каталога блокирует Restaurant FOR UPDATE. Перед перемещением категории проверяется цепочка предков. Сериализация изменений дерева исключает взаимный цикл при параллельных переносах.
+3. Изменения корзины и оформление берут Restaurant FOR SHARE до чтения каталога и настроек, затем Cart FOR UPDATE. Создание корзины использует INSERT ON CONFLICT DO NOTHING с последующим чтением под блокировкой. Все операции соблюдают этот порядок. Наборы ID сравниваются после проверки повторов и сортировки. При объединении проверяется итоговое количество. Каждая правка состава и очистка увеличивает version. Базу сравнения цен сохраняем при выборе конфигурации, чтение её не меняет.
+4. POST /orders требует Idempotency-Key. UNIQUE (restaurant_id, user_id, idempotency_key) на Order. Хеш канонического тела включает cart_version, ожидаемую сумму и поля оформления, без текущего содержимого корзины. Сначала ищем заказ владельца по ключу. Совпадение возвращает сохранённый заказ, несовпадение даёт 409 IDEMPOTENCY_CONFLICT. При промахе после ожидания блокировки корзины повторяем поиск до проверки пустоты при READ COMMITTED. Разные ключи также сериализуются на корзине.
+5. После проверки повтора сравниваем cart_version с заблокированной корзиной. При расхождении возвращаем 409 CART_CHANGED с актуальной корзиной. В той же транзакции повторно проверяем условия оформления, рассчитываем суммы и срок отмены, обновляем телефон профиля, записываем Order, снимки строк и добавок, историю NULL → NEW и удаляем строки корзины. При конфликте цены возвращаем 409 CART_PRICE_CHANGED с новым расчётом. Ошибка сохраняет корзину и не расходует ключ.
+6. Отмена и административный переход блокируют одну строку Order FOR UPDATE. После ожидания заново проверяем статус, права и фактическое время сервера. Изменение заказа и вставка истории атомарны. История только дополняется.
+
+## HTTP API
+
+Технические GET /health проверяет процесс, GET /ready проверяет также БД и возвращает 503 при неготовности. Остальные пути имеют префикс /api/v1. Контракт публикуется в OpenAPI. В фигурных скобках указан UUID.
+
+| Область | Методы и пути |
+|---|---|
+| Вход | POST /auth/telegram |
+| Профиль | GET, PATCH /users/me |
+| Витрина | GET /restaurant, /menu, /categories, /categories/{category_id}, /products, /products/{product_id} |
+| Корзина | GET, DELETE /cart · POST /cart/items · PATCH, DELETE /cart/items/{item_id} |
+| Заказы | POST, GET /orders · GET /orders/{order_id}, /orders/{order_id}/history · POST /orders/{order_id}/cancel |
+| Управление | GET, PATCH /admin/restaurant и /admin/settings |
+| Очередь | GET /admin/orders, /admin/orders/{order_id} · PATCH /admin/orders/{order_id}/status |
+| Каталог | Для каждого ресурса categories, products, modifier-groups под /admin — GET и POST коллекции, PATCH и DELETE по /{id} |
+| Добавки | POST /admin/modifier-groups/{group_id}/modifiers · PATCH, DELETE /admin/modifiers/{modifier_id} |
+| Состав товара | PUT /admin/products/{product_id}/modifier-groups заменяет список привязок целиком |
+
+Защищённые маршруты проверяют Bearer JWT, срок, разрешённый алгоритм и активность пользователя в БД. Для /admin дополнительно требуется ADMIN. У чужих ресурсов ответ 404. Ошибки имеют объект error с code, message и details (по умолчанию null). 401 для неверной авторизации, 403 для запрета, 409 для конфликта состояния, 422 для ошибок полей. Не передавать клиенту исключения БД. Исключить из логов тела запросов, initData, токены, телефоны, адреса, секреты и параметры SQL. CORS по списку разрешённых источников.
