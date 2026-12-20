@@ -1,0 +1,29 @@
+.modifier-block,.assignments { border-top:1px solid var(--border); overflow-wrap:anywhere }
+.modifier-heading,.modifier-row,.assigned {
+  display:grid; align-items:center; gap:12px; grid-template-columns:auto minmax(0,1fr) auto
+}
+.modifier-heading { padding:16px 22px }
+.group-summary { font-size:12px; min-width:0 }
+.group-summary p,.modifier-items p,.assignments p { margin:3px 0; font-size:11px }
+.group-summary .shortage { color:#a92e2e; font-weight:600 }
+.modifier-items { padding:14px 22px 18px 68px; background:var(--bg) }
+.modifier-row { padding:12px 0; grid-template-columns:minmax(0,1fr) auto auto; border-top:1px solid var(--border) }
+.modifier-items > button { background:white; margin-top:10px }
+.assignments { padding:15px 0; border-bottom:1px solid var(--border) }
+.assignments fieldset,.assigned details { min-width:0 }
+.assigned { grid-template-columns:minmax(0,1fr) auto; padding:10px 0; border-bottom:1px solid var(--border) }
+.assigned summary { cursor:pointer; display:flex; gap:8px }
+.assigned summary::before { content:'›'; color:var(--primary); font-weight:700 }
+.assigned details[open] summary::before { content:'⌄' }
+.assigned .catalog-actions { gap:0 }
+.assigned button:disabled { opacity:.35 }
+.link-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px }
+.link-controls .field { flex:1 1 155px; max-width:100% }
+.assignments .notice { margin-top:10px }
+@media(max-width:760px) {
+  .modifier-heading,.modifier-items { padding:14px }
+  .modifier-row { grid-template-columns:minmax(0,1fr) auto }
+  .modifier-row .catalog-actions { grid-column:1 / -1; justify-content:space-between }
+  .assigned { grid-template-columns:minmax(0,1fr); gap:4px }
+  .assigned .catalog-actions { justify-content:flex-start }
+}

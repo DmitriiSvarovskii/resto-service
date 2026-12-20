@@ -223,9 +223,7 @@ async def test_concurrent_edit(client: AsyncClient, store: Store) -> None:
     assert remaining == (0 if purchase.status_code == 201 else 3)
 
 
-async def test_rollback(
-    client: AsyncClient, store: Store, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_rollback(client: AsyncClient, store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
     await store.configure(accepting_orders=True)
     initial = await add(client, store)
     body = request(await preview(client))
@@ -242,3 +240,29 @@ async def test_rollback(
     query = select(Order.id).where(Order.restaurant_id == store.rid)
     assert await store.session.scalar(query) is None
     assert (await submit(client, body)).status_code == 201
+
+
+async def test_competing_payloads_and_replay_with_new_cart(
+    client: AsyncClient, store: Store
+) -> None:
+    await store.configure(accepting_orders=True)
+    await add(client, store)
+    body = request(await preview(client))
+    payloads = [body | {"customer_comment": comment} for comment in ("first", "second")]
+    results = await asyncio.gather(*(submit(client, data) for data in payloads))
+    assert sorted(result.status_code for result in results) == [201, 409]
+    winner = next(i for i, result in enumerate(results) if result.status_code == 201)
+    order = results[winner].json()
+    assert order["customer_comment"] == payloads[winner]["customer_comment"]
+    assert results[1 - winner].json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    new_cart = await add(client, store, quantity=3)
+    repeat = await submit(client, payloads[winner])
+    assert repeat.status_code == 200 and repeat.json() == order
+    conflict = await submit(client, payloads[1 - winner])
+    assert conflict.status_code == 409
+    assert (await client.get(CART)).json() == new_cart
+    query = select(func.count()).select_from(Order).where(Order.restaurant_id == store.rid)
+    assert await store.session.scalar(query) == 1
+    history = select(OrderStatusHistory).where(OrderStatusHistory.order_id == UUID(order["id"]))
+    assert (await store.session.scalars(history)).one().new_status == "NEW"

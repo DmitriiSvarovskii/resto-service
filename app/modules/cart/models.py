@@ -43,6 +43,11 @@ class Cart(Timestamps, Base):
 class CartItem(Timestamps, Base):
     __tablename__ = "cart_items"
     __table_args__ = (
+        CheckConstraint("quantity <= 1000", name="cap_cart_items_quantity"),
+        CheckConstraint(
+            "unit_price_at_selection <= 257000000",
+            name="cap_cart_items_unit_price_at_selection",
+        ),
         UniqueConstraint("restaurant_id", "id"),
         UniqueConstraint("cart_id", "product_id", "selection_key"),
         ForeignKeyConstraint(

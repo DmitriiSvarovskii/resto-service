@@ -1,0 +1,74 @@
+.store:not([hidden]) {
+  display:flex; flex-direction:column; max-width:480px; margin:auto;
+  height:calc(var(--viewport,100dvh) - var(--top)); position:relative;
+}
+.store main { flex:1; min-height:0; width:100%; margin:0 }
+#root:has(dialog[open]) main { overflow:hidden }
+article { position:relative }
+.inspect { position:absolute; inset:0; z-index:1; border-radius:20px }
+.inspect:enabled:active { background:transparent }
+.add,.variants,.photo .stepper { position:absolute; z-index:2; color:var(--ink); box-shadow:var(--shadow) }
+.products { isolation:isolate }
+.variants { left:8px; bottom:8px; background:white; min-width:44px; border-radius:24px; font-weight:650 }
+.stepper,.split { display:flex; align-items:center; justify-content:space-between; font-variant-numeric:tabular-nums }
+.split { gap:8px; flex-wrap:wrap }
+.stepper { background:var(--subtle); border-radius:16px; font-weight:650; min-width:124px; flex:none }
+.stepper button:disabled { color:var(--muted); opacity:.5 }
+.photo .stepper { inset:auto 6px 6px; border-radius:24px; background:white; font-size:14px; min-width:0 }
+.sheet.detail { position:relative; overflow:hidden; padding:0; background:var(--canvas);
+  max-height:calc((var(--viewport,100dvh) - var(--top)) * .92) }
+.grip,.dismiss { position:absolute; top:0; z-index:1 }
+.grip { left:calc(50% - 48px); width:96px; height:44px; touch-action:none; cursor:grab }
+.grip::before { content:''; display:block; margin:9px auto; width:38px; height:5px;
+  background:#ffffffde; border-radius:6px; box-shadow:var(--shadow) }
+.dismiss { right:12px; top:12px; width:44px; background:white; border-radius:50%;
+  display:grid; place-items:center; box-shadow:var(--shadow) }
+.hero { aspect-ratio:4/3; border-radius:0 }
+.description,.detail fieldset,.totals,.position { padding:var(--pad); background:white; border-radius:22px }
+.description { border-radius:0 0 22px 22px }
+.description p { margin-top:10px }
+.description small,.position small,.detail label small { color:var(--muted); display:block; font-size:14px }
+.detail fieldset { margin-top:8px; min-width:0 }
+.detail legend { float:left; width:100%; font-size:18px; font-weight:700 }
+.detail fieldset p { clear:both; padding:4px 0 }
+.detail label { display:flex; align-items:center; gap:12px; min-height:48px; cursor:pointer }
+.detail label:has(:disabled) { color:var(--muted); cursor:default }
+.detail input { width:22px; height:22px; flex:none; accent-color:var(--accent) }
+.detail label small { margin-left:auto; flex:none }
+.warning { color:var(--danger); font-size:14px }
+.purchase,.dock { flex:none; padding:12px var(--pad) calc(12px + var(--bottom)); background:white;
+  border-top:1px solid var(--line) }
+.purchase .split span { flex:1; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.purchase .split:last-child { margin-top:12px; flex-wrap:nowrap }
+.purchase .stepper { height:56px }
+.purchase .action { flex:1; padding-inline:4px; min-height:56px }
+.dock { animation:enter .2s ease-out }
+.dock .action,.basket > .action { width:100%; min-height:56px }
+.dock .action { display:flex; align-items:center; justify-content:space-between; gap:4px; padding-inline:14px }
+.dock .hint,.basket .hint { text-align:center; font-size:14px }
+.dock .hint { padding-top:0 }
+.feedback { background:white; font-size:14px; color:var(--muted); text-align:center; padding:6px 12px }
+.feedback button,.position .change,.basket header button:last-child { color:var(--accent); padding-inline:6px }
+.store > .feedback { position:relative; flex:none; z-index:4; box-shadow:var(--shadow) }
+.feedback[data-pending=true]:not(:has(button)) {
+  position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); pointer-events:none
+}
+:is(.store,.basket,.sheet):has(.feedback[data-pending=true]) .stepper span { color:var(--accent) }
+:is(.store,.basket,.sheet):has(.feedback[data-pending=true])::after {
+  content:''; position:absolute; z-index:5; inset:0 0 auto; height:2px; background:var(--accent);
+  animation:cart-pending .7s ease-in-out infinite alternate; pointer-events:none
+}
+.basket,.sheet { position:relative }
+@keyframes cart-pending { from { opacity:.3 } to { opacity:1 } }
+.basket { padding-bottom:calc(24px + var(--bottom)) }
+.basket header { padding-block:10px; justify-content:start }
+.basket header button:last-child { margin-left:auto }
+.position,.totals { margin-bottom:10px; display:grid; gap:12px }
+.sheet .position { padding-inline:0 }
+.position.invalid { background:#fff3ef }
+.row-head,.row-head > :first-child { display:flex; text-align:left; gap:10px; align-items:flex-start }
+.row-head > :first-child { flex:1; min-width:0 }
+.thumb { width:72px; flex:none; border-radius:14px }
+.position .change { padding:4px 0 0 }
+.totals { margin-block:18px }
+@media (prefers-reduced-motion:reduce) { .dock,.sheet,.store::after,.basket::after,.sheet::after { animation:none!important } }

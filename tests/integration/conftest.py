@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from uuid import UUID, uuid4
@@ -10,8 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.core.config import Settings
-from app.modules.auth.service import issue_token
-from app.modules.cart import repository
+from app.modules.admin_auth.models import AdminSession, AuthLimit, Credential
+from app.modules.admin_auth.security import bucket, hasher
+from app.modules.auth.service import issue_token, verify_token
+from app.modules.cart import repository as cart_repo
 from app.modules.cart.models import Cart
 from app.modules.catalog.models import (
     Category,
@@ -22,8 +25,9 @@ from app.modules.catalog.models import (
 )
 from app.modules.catalog.service import menu
 from app.modules.orders.models import Order, OrderItem, OrderItemModifier, OrderStatusHistory
+from app.modules.restaurants import service as restaurant_service
 from app.modules.restaurants.models import Restaurant, RestaurantSettings
-from app.modules.users.models import User
+from app.modules.users.models import Role, User
 from scripts.seed_catalog import seed
 
 
@@ -33,6 +37,15 @@ def settings() -> Settings:
         app_env="test",
         telegram_bot_token="synthetic-bot",
         jwt_secret_key="x" * 64,
+        admin_jwt_secret_key="a" * 64,
+        admin_rate_limit_key=uuid4().hex + uuid4().hex,
+        admin_cookie_secure=False,
+        admin_allowed_origins=["http://localhost:5173"],
+        admin_login_pair_limit=5,
+        admin_login_ip_limit=50,
+        admin_login_user_limit=20,
+        admin_access_ttl_minutes=15,
+        admin_session_ttl_days=7,
         jwt_algorithm="HS256",
         telegram_init_data_max_age_seconds=300,
         jwt_access_token_expire_minutes=60,
@@ -97,11 +110,17 @@ async def store(
             extras.id,
         )
 
-        async def restaurant(session: AsyncSession) -> Restaurant:
+        # Scope the shared lookup while keeping the real single-restaurant guard.
+        async def scoped_restaurants(session: AsyncSession) -> list[Restaurant]:
             query = select(Restaurant).options(joinedload(Restaurant.settings))
-            return (await session.scalars(query.where(Restaurant.id == data.rid))).one()
+            return list(await session.scalars(query.where(Restaurant.id == data.rid)))
 
-        monkeypatch.setattr(repository, "get_restaurant", restaurant)
+        monkeypatch.setattr(
+            cart_repo,
+            "restaurant_ids",
+            lambda: select(Restaurant.id).where(Restaurant.id == data.rid),
+        )
+        monkeypatch.setattr(restaurant_service, "find_restaurants", scoped_restaurants)
         client.headers.update(data.first)
         await db.commit()
         try:
@@ -123,5 +142,60 @@ async def store(
             ):
                 await db.execute(delete(model).where(model.restaurant_id.in_(ids)))
             await db.execute(delete(Restaurant).where(Restaurant.id.in_(ids)))
+            await db.execute(delete(AdminSession).where(AdminSession.user_id.in_(users)))
+            await db.execute(delete(Credential).where(Credential.user_id.in_(users)))
             await db.execute(delete(User).where(User.id.in_(users)))
             await db.commit()
+
+
+ORIGIN = "http://localhost:5173"
+AUTH = "/api/v1/admin/auth"
+
+
+@pytest.fixture
+async def operator(store: Store, settings: Settings) -> AsyncIterator[dict[str, str]]:
+    uid = verify_token(store.second["Authorization"].split()[1], settings)
+    login = uuid4().hex
+    password = uuid4().hex
+    encoded = await asyncio.to_thread(hasher.hash, password)
+    db = store.session
+    await db.execute(update(User).where(User.id == uid).values(role=Role.ADMIN))
+    db.add(Credential(user_id=uid, login=login, password_hash=encoded))
+    await db.commit()
+    try:
+        yield {"login": login, "password": password}
+    finally:
+        await db.rollback()
+        keys = [
+            ("ip", "127.0.0.1"),
+            ("login", login),
+            ("login", "unknown-" + login),
+            ("pair", "127.0.0.1/" + login),
+            ("pair", "127.0.0.1/unknown-" + login),
+            ("refresh", "127.0.0.1"),
+            ("change", str(uid)),
+        ]
+        hashes = [bucket(settings, scope, key) for scope, key in keys]
+        await db.execute(delete(AuthLimit).where(AuthLimit.bucket_digest.in_(hashes)))
+        await db.commit()
+
+
+def csrf_headers(client: AsyncClient) -> dict[str, str]:
+    return {"Origin": ORIGIN, "X-CSRF-Token": client.cookies["resto_admin_csrf_dev"]}
+
+
+async def sign_in(client: AsyncClient, operator: dict[str, str]) -> None:
+    assert (await client.get(AUTH + "/csrf")).status_code == 204
+    result = await client.post(AUTH + "/login", headers=csrf_headers(client), json=operator)
+    assert result.status_code == 200, result.status_code
+    assert set(result.json()) == {"user", "access_expires_at", "session_expires_at"}
+
+
+@pytest.fixture
+async def staff(client: AsyncClient, operator: dict[str, str]) -> dict[str, str]:
+    await sign_in(client, operator)
+    headers = csrf_headers(client)
+    headers["Authorization"] = ""
+    headers["Cookie"] = "; ".join(f"{key}={value}" for key, value in client.cookies.items())
+    client.cookies.clear()
+    return headers

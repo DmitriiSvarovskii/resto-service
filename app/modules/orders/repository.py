@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import ARRAY, ColumnElement, Uuid, any_, bindparam, func, select
+from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -34,7 +35,10 @@ async def group_names(
     query = (
         select(Modifier.id, ModifierGroup.name)
         .join(ModifierGroup, ModifierGroup.id == Modifier.modifier_group_id)
-        .where(Modifier.restaurant_id == restaurant_id, Modifier.id.in_(ids))
+        .where(
+            Modifier.restaurant_id == restaurant_id,
+            Modifier.id == any_(bindparam("ids", list(ids), type_=ARRAY(Uuid()))),
+        )
     )
     return {uid: name for uid, name in await session.execute(query)}
 
@@ -79,7 +83,25 @@ async def page_orders(
         filters.append(Order.status == status)
     if fulfillment_type is not None:
         filters.append(Order.fulfillment_type == fulfillment_type)
+    total, rows = await order_rows(session, filters, page, page_size)
+    items = [OrderSummary.model_validate(row) for row in rows]
+    return OrderPage(items=items, total=total, page=page, page_size=page_size)
+
+
+async def order_rows(
+    session: AsyncSession,
+    filters: list[ColumnElement[bool]],
+    page: int,
+    page_size: int,
+    *,
+    contacts: bool = False,
+) -> tuple[int, list[RowMapping]]:
     total = await session.scalar(select(func.count(Order.id)).where(*filters))
+    extra = (
+        [Order.customer_name, Order.customer_phone, Order.table_number, Order.delivery_address]
+        if contacts
+        else []
+    )
     selected = (
         select(
             Order.id,
@@ -93,6 +115,7 @@ async def page_orders(
             Order.cancellation_deadline_at,
             Order.created_at,
             Order.updated_at,
+            *extra,
         )
         .where(*filters)
         .order_by(Order.created_at.desc(), Order.id.desc())
@@ -111,6 +134,4 @@ async def page_orders(
         .group_by(*selected.c)
         .order_by(selected.c.created_at.desc(), selected.c.id.desc())
     )
-    rows = (await session.execute(query)).mappings()
-    items = [OrderSummary.model_validate(row) for row in rows]
-    return OrderPage(items=items, total=total or 0, page=page, page_size=page_size)
+    return total or 0, list((await session.execute(query)).mappings())

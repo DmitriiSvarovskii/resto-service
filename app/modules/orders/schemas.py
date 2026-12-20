@@ -5,9 +5,20 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
+from app.core.validation import SafeText
+from app.modules.cart.schemas import CartView
 from app.modules.orders import transitions
 from app.modules.orders.models import Fulfillment, Status
-from app.modules.restaurants.schemas import Rubles
+from app.modules.restaurants.schemas import (
+    Extras,
+    Fee,
+    GrandTotal,
+    Latitude,
+    Longitude,
+    Rubles,
+    Subtotal,
+    UnitAmount,
+)
 from app.modules.users.schemas import ProfileUpdate
 
 
@@ -21,11 +32,11 @@ class Checkout(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     customer_phone: str = Field(max_length=40)
-    customer_comment: str | None = Field(default=None, max_length=500)
+    customer_comment: SafeText | None = Field(default=None, max_length=500)
     cart_version: int = Field(strict=True, ge=0)
-    expected_subtotal: Rubles
-    expected_delivery_fee: Rubles
-    expected_total: Rubles
+    expected_subtotal: Subtotal
+    expected_delivery_fee: Fee
+    expected_total: GrandTotal
 
     @field_validator("customer_phone")
     @classmethod
@@ -42,23 +53,23 @@ class Checkout(BaseModel):
 
 class Delivery(Checkout):
     fulfillment_type: Literal[Fulfillment.DELIVERY]
-    delivery_address: str = Field(min_length=1, max_length=500)
-    delivery_latitude: Decimal = Field(ge=-90, le=90)
-    delivery_longitude: Decimal = Field(ge=-180, le=180)
-    courier_comment: str | None = Field(default=None, max_length=500)
+    delivery_address: SafeText = Field(min_length=1, max_length=500)
+    delivery_latitude: Latitude
+    delivery_longitude: Longitude
+    courier_comment: SafeText | None = Field(default=None, max_length=500)
 
 
 class DineIn(Checkout):
     fulfillment_type: Literal[Fulfillment.DINE_IN]
-    table_number: str | None = Field(default=None, min_length=1, max_length=20)
+    table_number: SafeText | None = Field(default=None, min_length=1, max_length=20)
 
 
 class Amounts(BaseModel):
     currency: str
     fulfillment_type: Fulfillment
-    subtotal: Rubles
-    delivery_fee: Rubles
-    total: Rubles
+    subtotal: Subtotal
+    delivery_fee: Fee
+    total: GrandTotal
 
 
 class Preview(Amounts):
@@ -66,6 +77,21 @@ class Preview(Amounts):
     minimum_delivery_order_amount: Rubles
     can_checkout: bool
     issues: list[str]
+
+
+class CheckoutDetails(BaseModel):
+    cart: CartView
+    preview: Preview
+
+
+class CheckoutError(BaseModel):
+    code: str
+    message: str
+    details: CheckoutDetails | None
+
+
+class CheckoutConflict(BaseModel):
+    error: CheckoutError
 
 
 class ModifierSnapshot(BaseModel):
@@ -86,9 +112,9 @@ class ItemSnapshot(BaseModel):
     product_name: str
     quantity: int
     product_price: Rubles
-    modifiers_total: Rubles
-    unit_total: Rubles
-    item_total: Rubles
+    modifiers_total: Extras
+    unit_total: UnitAmount
+    item_total: Subtotal
     modifiers: list[ModifierSnapshot]
 
 
@@ -147,7 +173,7 @@ class OrderPage(BaseModel):
 class Cancellation(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    reason: str | None = Field(default=None, max_length=500)
+    reason: SafeText | None = Field(default=None, max_length=500)
 
 
 class HistoryEntry(BaseModel):

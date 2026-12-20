@@ -26,7 +26,7 @@ async def main() -> None:
         raise SystemExit("Invalid Telegram ID")
     if getpass("Repeat Telegram ID to confirm: ") != value:
         raise SystemExit("IDs do not match")
-    engine = build_engine(Settings())
+    engine = build_engine(Settings.for_write())
     try:
         async with AsyncSession(engine) as session:
             await promote(session, int(value))

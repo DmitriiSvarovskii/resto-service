@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.modules.admin_auth.repository import recheck
 from app.modules.cart import repository as carts
 from app.modules.orders import repository, transitions
 from app.modules.orders.models import Fulfillment, OrderStatusHistory, Status
@@ -36,6 +37,7 @@ async def change_status(
     actor = active(await session.scalar(query))
     if admin:
         require_admin(actor)
+        await recheck(session, actor.id)
     reason = (comment or "").strip() or None
     if reason and len(reason) > 500:
         raise AppError(422, "VALIDATION_ERROR", "Комментарий длиннее 500 символов")

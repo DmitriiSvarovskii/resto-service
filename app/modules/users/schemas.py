@@ -4,14 +4,15 @@ from uuid import UUID
 import phonenumbers
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.validation import SafeText
 from app.modules.users.models import Role
 
 
 class TelegramUser(BaseModel):
     telegram_id: int = Field(alias="id", strict=True, gt=0, lt=2**63)
-    first_name: str = Field(min_length=1, max_length=256)
-    last_name: str | None = Field(default=None, max_length=256)
-    username: str | None = Field(default=None, max_length=64)
+    first_name: SafeText = Field(min_length=1, max_length=256)
+    last_name: SafeText | None = Field(default=None, max_length=256)
+    username: SafeText | None = Field(default=None, max_length=64)
 
 
 class Profile(BaseModel):

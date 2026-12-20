@@ -1,0 +1,43 @@
+.catalog,.catalog-form { overflow-wrap:anywhere; font-size:12px }
+.catalog .panel-head { flex-wrap:wrap }
+.catalog .number-search { width:min(100%,290px) }
+.catalog select.field,.catalog-form select.field { appearance:auto; min-width:0; padding-right:8px }
+.catalog .filters select { flex:1 1 158px; max-width:100% }
+.category-row,.product-row {
+  padding:14px 22px; display:grid; align-items:center; gap:16px;
+  border-bottom:1px solid var(--border); grid-template-columns:minmax(0,1fr) auto
+}
+.product-row { grid-template-columns:minmax(0,1fr) auto auto auto }
+.category-row:hover,.product-row:hover { background:#fafaff }
+.tree-line,.catalog-actions,.dish { display:flex; align-items:center; gap:10px; min-width:0 }
+.tree-line > div,.dish > div { min-width:0 }
+.twig { width:34px; flex:none; display:grid; place-items:center }
+.twig::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--primary) }
+.catalog-actions { font-size:11px; color:var(--muted); justify-content:flex-end; flex-wrap:wrap }
+.catalog p { font-size:11px; margin-top:3px }
+.catalog .switch,.catalog-form .switch { position:static; flex:none }
+.catalog .switch:disabled { opacity:.55 }
+.catalog-photo { width:48px; height:48px; border-radius:10px; flex:none; object-fit:cover;
+  display:grid; place-items:center; background:var(--bg); color:var(--muted); border:1px solid var(--border) }
+.catalog-form { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:16px; padding:22px }
+.catalog-form label { display:grid; min-width:0; gap:6px; font-size:11px; font-weight:600 }
+.catalog-form textarea { min-height:74px; padding:10px; resize:vertical }
+.catalog-form .catalog-photo { width:68px; height:68px }
+.catalog-form .line { font-weight:500 }
+.catalog-form p { margin-top:5px }
+.catalog-form:disabled { opacity:.7 }
+@media(max-width:760px) {
+  .category-row,.product-row { padding:14px; gap:10px }
+  .category-row { grid-template-columns:minmax(0,1fr) }
+  .product-row { grid-template-columns:minmax(0,1fr) auto }
+  .product-row .badge { justify-self:start }
+  .catalog-actions { gap:6px }
+  .catalog .number-search { width:100% }
+  .catalog-form { padding:16px }
+  .catalog-form .field,.catalog .field { font-size:16px }
+  .catalog footer { flex-wrap:wrap; padding:12px; gap:6px }
+}
+@media(max-width:480px) {
+  .product-row .catalog-actions { grid-column:1 / -1; justify-content:space-between }
+  .product-row .badge { grid-column:1 / -1 }
+}

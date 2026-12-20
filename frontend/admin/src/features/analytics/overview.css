@@ -1,0 +1,58 @@
+
+.overview { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; font-size:12px; overflow-wrap:anywhere }
+.overview .panel-head,.dashboard-controls,.period-label,.period-picker { flex-wrap:wrap }
+.period-picker { display:flex; align-items:center; gap:10px; min-width:0 }
+.period-picker .field { width:auto; min-width:0; max-width:100%; appearance:auto; padding:0 12px }
+.overview .panel,.overview .line > * { min-width:0 }
+.period-label span,.overview p { font-size:11px; color:var(--muted) }
+.analytics-pair,.metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
+.metrics { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.metrics .panel,.stats-panel { padding:20px }
+.metrics strong { display:block; font-size:clamp(18px,1.65vw,26px); letter-spacing:-.04em; margin:9px 0 }
+.metrics a { color:var(--primary) }
+.metrics svg { display:inline; vertical-align:middle }
+.metrics a:hover,.recent-row:hover { background:var(--light) }
+.stats-panel > p { margin:5px 0 16px }
+.stats-panel .analytics-pair { margin-top:16px }
+.stats-panel .analytics-pair p { margin-top:6px }
+.status-bar,.top-dish,.recent-row { display:grid; align-items:center; gap:12px; padding:10px 0;
+  grid-template-columns:minmax(0,1fr) auto minmax(0, .45fr); font-size:11px }
+.status-bar { grid-template-columns:minmax(0, 155px) minmax(15px,1fr) auto; padding:5px 0 }
+.status-bar .badge,.recent-row .badge { justify-self:start }
+.track { background:var(--bg); border-radius:8px; overflow:hidden; height:7px }
+.track > div { background:currentColor; height:100%; border-radius:8px }
+.method-bar { margin:28px 0 }
+.method-bar .track { margin-top:10px; height:12px }
+.recent-row { grid-template-columns:.6fr 1fr 1fr 1.4fr 1fr; width:100%; padding:14px 22px; text-align:left }
+.recent-row,.top-dish { border-top:1px solid var(--border) }
+.recent-row b:last-child,.top-dish > b { text-align:right }
+.metric-chart { padding:16px 16px 12px; display:flex; flex-direction:column }
+.metric-chart .plot { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr);
+  gap:10px; margin:auto 0 26px; padding-top:22px; color:var(--muted);
+  font-size:11px; font-variant-numeric:tabular-nums }
+.metric-chart .tick-labels,.metric-chart .plot-body { height:232px; position:relative }
+.metric-chart .tick-labels { display:grid; grid-template-rows:100%; min-width:0 }
+.metric-chart .tick-labels span { position:relative; grid-area:1/1; align-self:end;
+  transform:translateY(50%); text-align:right; line-height:1.15 }
+.metric-chart .chart-svg { display:block; width:100%; height:100%; outline:none; stroke-width:1 }
+.metric-chart .chart-svg:focus-visible { outline:2px solid var(--primary); outline-offset:3px }
+.metric-chart .chart-axis span { position:absolute; top:calc(100% + 8px); transform:translateX(-50%) }
+.metric-chart .chart-empty { position:absolute; top:50%; width:100%; text-align:center; pointer-events:none }
+.metric-chart .chart-tip { position:absolute; top:6px; z-index:1; pointer-events:none;
+  width:max-content; max-width:100%; display:grid; gap:3px; padding:9px 12px;
+  background:var(--text); color:white; border-radius:8px; line-height:1.4; font-size:11px }
+.metric-chart .chart-tip span:first-child { color:#e7e9ee }
+@media(max-width:1023px) {
+  .metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:820px) {
+  .analytics-pair { grid-template-columns:minmax(0,1fr) }
+  .recent-row { grid-template-columns:1fr 1fr; padding:14px }
+  .recent-row b:last-child { text-align:left }
+  .metrics,.analytics-pair,.overview { gap:12px }
+  .metrics .panel,.stats-panel,.metric-chart { padding:14px }
+  .period-picker .field { font-size:16px }
+}
+@media(max-width:390px) {
+  .metrics { grid-template-columns:minmax(0,1fr) }
+}

@@ -8,6 +8,7 @@ from app.modules.orders import lifecycle, service
 from app.modules.orders.models import Fulfillment, Status
 from app.modules.orders.schemas import (
     Cancellation,
+    CheckoutConflict,
     Delivery,
     DineIn,
     History,
@@ -25,7 +26,14 @@ async def preview(data: PreviewRequest, session: Session, user: CurrentUser) -> 
     return await service.preview(session, user.id, data.fulfillment_type)
 
 
-@router.post("", status_code=201, responses={200: {"model": OrderView}})
+@router.post(
+    "",
+    status_code=201,
+    responses={
+        200: {"model": OrderView, "description": "Повтор заказа"},
+        409: {"model": CheckoutConflict, "description": "Конфликт ключа или условий заказа"},
+    },
+)
 async def create(
     data: Annotated[Delivery | DineIn, Body(discriminator="fulfillment_type")],
     key: Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[!-~]{1,128}$")],

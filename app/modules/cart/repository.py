@@ -1,7 +1,7 @@
 from collections import defaultdict
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import Select, delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,8 +11,13 @@ from app.modules.restaurants.models import Restaurant
 from app.modules.restaurants.service import get_restaurant
 
 
-async def lock_restaurant(session: AsyncSession) -> Restaurant:
-    await session.execute(select(Restaurant.id).limit(2).with_for_update(read=True))
+def restaurant_ids() -> Select[tuple[UUID]]:
+    return select(Restaurant.id).order_by(Restaurant.id).limit(2)
+
+
+async def lock_restaurant(session: AsyncSession, *, exclusive: bool = False) -> Restaurant:
+    query = restaurant_ids()
+    await session.execute(query.with_for_update(read=not exclusive))
     return await get_restaurant(session)
 
 

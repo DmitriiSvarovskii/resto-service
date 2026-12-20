@@ -4,9 +4,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.modules.restaurants.schemas import Rubles
+from app.modules.restaurants.schemas import Extras, Rubles, Subtotal, UnitAmount
 
-Quantity = Annotated[int, Field(strict=True, gt=0)]
+Quantity = Annotated[int, Field(strict=True, gt=0, le=1000)]
+Selection = Annotated[list[UUID], Field(max_length=256, json_schema_extra={"uniqueItems": True})]
 
 
 class AddItem(BaseModel):
@@ -14,14 +15,22 @@ class AddItem(BaseModel):
 
     product_id: UUID
     quantity: Quantity = 1
-    modifier_ids: list[UUID] = Field(default_factory=list)
+    modifier_ids: Selection = Field(default_factory=list)
 
 
 class ChangeItem(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
     quantity: Quantity | None = None
-    modifier_ids: list[UUID] | None = None
+    modifier_ids: Selection | None = None
+
+    @staticmethod
+    def patch_schema(schema: dict) -> None:
+        schema["minProperties"] = 1
+        for field in schema["properties"].values():
+            field.pop("default", None)
+            if "anyOf" in field:
+                field.update(field.pop("anyOf")[0])
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra=patch_schema)
 
     @model_validator(mode="after")
     def check_fields(self) -> Self:
@@ -48,10 +57,10 @@ class ItemView(BaseModel):
     quantity: int
     product_price: Rubles
     selected_modifiers: list[SelectedModifier]
-    modifiers_total: Rubles
-    unit_total: Rubles
-    previous_unit_total: Rubles | None
-    item_total: Rubles
+    modifiers_total: Extras
+    unit_total: UnitAmount
+    previous_unit_total: UnitAmount | None
+    item_total: Subtotal
     is_available: bool
     issues: list[str]
 
@@ -64,7 +73,7 @@ class CartView(BaseModel):
     items: list[ItemView]
     total_items: int
     total_units: int
-    subtotal: Rubles
+    subtotal: Subtotal
     can_checkout: bool
     issues: list[str]
     updated_at: datetime | None

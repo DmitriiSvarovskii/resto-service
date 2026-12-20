@@ -5,7 +5,9 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.cart import repository as carts
 from app.modules.cart.models import Cart, CartItem, CartItemModifier
 from app.modules.catalog.models import (
     Category,
@@ -190,3 +192,39 @@ async def test_parallel_merge_and_clear(client: AsyncClient, store: Store) -> No
     removed, cleared = await asyncio.gather(client.delete(path), client.delete(CART))
     assert removed.status_code in {200, 404} and cleared.status_code == 200
     assert (await client.get(CART)).json()["items"] == []
+
+
+async def test_selection_rollback(
+    client: AsyncClient, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    body = {"product_id": store.pizza, "modifier_ids": [store.small]}
+    original = (await client.post(ITEMS, json=body)).json()
+    path = ITEMS + "/" + original["items"][0]["id"]
+    replace = carts.replace_selection
+
+    async def fail(session: AsyncSession, item: CartItem, ids: list[UUID]) -> None:
+        await replace(session, item, ids)
+        await session.flush()
+        raise RuntimeError("Simulated failure after replacing modifiers")
+
+    changes = {"quantity": 2, "modifier_ids": [store.large]}
+    with monkeypatch.context() as patch:
+        patch.setattr(carts, "replace_selection", fail)
+        assert (await client.patch(path, json=changes)).status_code == 500
+    assert (await client.get(CART)).json() == original
+    updated = await client.patch(path, json=changes)
+    assert updated.status_code == 200
+    assert updated.json()["version"] == original["version"] + 1
+    assert updated.json()["total_units"] == 2
+
+
+async def test_competing_configurations_at_item_limit(client: AsyncClient, store: Store) -> None:
+    await store.configure(max_cart_items=1)
+    results = await asyncio.gather(
+        client.post(ITEMS, json={"product_id": store.pizza, "modifier_ids": [store.small]}),
+        client.post(ITEMS, json={"product_id": store.pizza, "modifier_ids": [store.large]}),
+    )
+    accepted, refused = sorted(results, key=lambda response: response.status_code)
+    assert accepted.status_code == 200 and refused.status_code == 409
+    assert refused.json()["error"]["code"] == "CART_ITEMS_LIMIT"
+    assert (await client.get(CART)).json() == accepted.json()

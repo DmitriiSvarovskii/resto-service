@@ -15,10 +15,13 @@ class Role(StrEnum):
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("telegram_id > 0", name="positive_telegram_id"),)
+    __table_args__ = (
+        CheckConstraint("telegram_id > 0", name="positive_telegram_id"),
+        CheckConstraint("telegram_id IS NOT NULL OR role = 'ADMIN'", name="telegram_or_admin"),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     first_name: Mapped[str] = mapped_column(String(256))
     last_name: Mapped[str | None] = mapped_column(String(256))
     username: Mapped[str | None] = mapped_column(String(64))

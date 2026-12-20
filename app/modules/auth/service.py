@@ -56,7 +56,7 @@ def issue_token(user_id: UUID, config: Settings) -> AccessToken:
     now = int(time.time())
     expires = now + config.jwt_access_token_expire_minutes * 60
     token = jwt.encode(
-        {"sub": str(user_id), "iat": now, "exp": expires},
+        {"sub": str(user_id), "iat": now, "exp": expires, "purpose": "telegram_access"},
         config.jwt_secret_key.get_secret_value(),
         algorithm=config.jwt_algorithm,
     )
@@ -71,6 +71,9 @@ def verify_token(token: str, config: Settings) -> UUID:
             algorithms=[config.jwt_algorithm],
             options={"require": ["sub", "exp", "iat"]},
         )
+        # Old Telegram JWTs lacked purpose and use the same dedicated Telegram key.
+        if claims.get("purpose", "telegram_access") != "telegram_access" or "sid" in claims:
+            raise ValueError
         return UUID(claims["sub"])
     except (jwt.InvalidTokenError, ValueError, TypeError, AttributeError, OverflowError):
         raise AppError(401, "INVALID_TOKEN", "Недействительный токен") from None

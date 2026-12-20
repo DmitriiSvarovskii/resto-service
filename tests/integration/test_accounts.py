@@ -10,12 +10,12 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_admin
 from app.core.errors import AppError
 from app.db.session import get_session
 from app.modules.restaurants.models import RestaurantSettings
 from app.modules.restaurants.service import get_restaurant, initialize
 from app.modules.users.models import Role, User
+from app.modules.users.service import require_admin
 from scripts.first_admin import promote
 
 pytestmark = pytest.mark.integration
@@ -55,7 +55,7 @@ async def test_profile(
     assert profile["role"] == "CUSTOMER"
     user = (await isolated.scalars(select(User))).one()
     with pytest.raises(AppError):
-        get_admin(user)
+        require_admin(user)
     await isolated.commit()
     for key in ["role", "telegram_id", "is_active", "first_name"]:
         body = {"phone": "+12025550123", key: "invalid"}
@@ -72,7 +72,7 @@ async def test_profile(
     assert updated["phone"] == "+12025550123"
     assert updated["role"] == "ADMIN"
     account = (await isolated.scalars(select(User))).one()
-    assert get_admin(account).role == Role.ADMIN
+    assert require_admin(account).role == Role.ADMIN
     account.is_active = False
     await isolated.commit()
     assert (await client.get(ME, headers=headers)).status_code == 403

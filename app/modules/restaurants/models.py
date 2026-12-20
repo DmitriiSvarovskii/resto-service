@@ -19,6 +19,7 @@ class Restaurant(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(200))
+    timezone: Mapped[str] = mapped_column(String(255), server_default="Europe/Moscow")
     description: Mapped[str | None] = mapped_column(String(2000))
     address: Mapped[str | None] = mapped_column(String(500))
     phone: Mapped[str | None] = mapped_column(String(16))
@@ -36,6 +37,13 @@ class Restaurant(Base):
 class RestaurantSettings(Base):
     __tablename__ = "restaurant_settings"
     __table_args__ = (
+        CheckConstraint("max_cart_units <= 1000", name="cap_restaurant_settings_max_cart_units"),
+        CheckConstraint("max_cart_items <= 500", name="cap_restaurant_settings_max_cart_items"),
+        CheckConstraint(
+            "minimum_delivery_order_amount <= 1000000",
+            name="cap_restaurant_settings_minimum_delivery_order_amount",
+        ),
+        CheckConstraint("delivery_fee <= 100000", name="cap_restaurant_settings_delivery_fee"),
         CheckConstraint("cancellation_timeout_seconds >= 0", name="valid_timeout"),
         CheckConstraint("max_cart_items > 0 AND max_cart_units > 0", name="positive_limits"),
         CheckConstraint(

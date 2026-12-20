@@ -124,7 +124,7 @@ async def seed(session: AsyncSession, restaurant_id: UUID) -> None:
 
 
 async def main() -> None:
-    engine = build_engine(Settings())
+    engine = build_engine(Settings.for_write())
     try:
         async with AsyncSession(engine) as session, session.begin():
             restaurant = await get_restaurant(session)

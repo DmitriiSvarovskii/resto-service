@@ -1,0 +1,44 @@
+.menu-heading,.orders > header { display:flex; align-items:center; gap:10px }
+.menu-heading h1 { min-width:0 }
+.menu-heading button { margin-left:auto; flex:none; padding-inline:14px; background:var(--subtle);
+  border-radius:16px; font-size:14px; font-weight:600 }
+.orders { padding-bottom:calc(24px + var(--bottom)) }
+.orders > header { padding-block:10px; gap:4px; position:sticky; top:0; z-index:1; background:var(--canvas) }
+.orders > header h2 { font-size:22px; line-height:27px }
+.orders section > h3 { margin-bottom:10px }
+.orders > section:not(.order-card) { margin-top:14px }
+.orders .summary { width:100%; display:grid; grid-template-columns:minmax(0,1fr); gap:5px;
+  min-height:44px; text-align:left; font-size:16px }
+.summary svg,.orders time,.order-names,.cancel-order p,.order-notice { color:var(--muted) }
+.orders time,.cancel-order p { display:block; font-size:13px; font-variant-numeric:tabular-nums }
+.summary .split small { margin:0 }
+.order-meta,.order-names,.receiving p,.timeline,.order-notice { font-size:15px; line-height:21px }
+.order-meta { margin-top:6px }
+.order-meta b { font-weight:600 }
+.order-names { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-bottom:6px }
+.order-meta b,.tracking h2,.more-orders { color:var(--accent) }
+.orders .COMPLETED { color:var(--success) }
+.orders .REJECTED { color:var(--danger) }
+.orders .CANCELLED { color:var(--muted) }
+.more-orders,.cancel-order button { display:block; width:100%; min-height:50px; border-radius:16px;
+  background:var(--surface); font-weight:600 }
+.tracking h2 { margin:10px 0; font-size:26px; line-height:31px }
+.tracking .segments { display:flex; gap:5px; margin:18px 0 10px }
+.segments span { height:6px; flex:1; border-radius:6px; background:var(--line) }
+.segments .filled { background:var(--accent); transition:background-color .2s }
+.COMPLETED + .segments .filled { background:var(--success) }
+.receiving p + p { margin-top:8px }
+.receiving p,.tracking p { white-space:pre-wrap }
+.timeline li { position:relative; padding:0 0 16px 21px }
+.timeline li:last-child { padding-bottom:0; font-weight:600 }
+.timeline time { font-weight:400 }
+.timeline li::before,.timeline li:not(:last-child)::after { content:''; position:absolute; background:var(--line) }
+.timeline li::before { width:9px; height:9px; border-radius:50%; top:6px; left:2px }
+.timeline li:last-child::before { background:var(--ink) }
+.timeline li:not(:last-child)::after { left:6px; top:15px; bottom:-6px; width:1px }
+.cancel-order,.order-notice { text-align:center; padding-block:10px }
+.cancel-order button { color:var(--danger); margin-top:8px }
+.cancel-order button:disabled { color:var(--muted) }
+.cancel-actions { display:grid; gap:6px; margin-top:20px }
+.cancel-actions .action:enabled { background:var(--danger) }
+.cancel-actions .action:enabled:active { background:var(--danger); opacity:.85 }

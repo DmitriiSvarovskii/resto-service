@@ -8,7 +8,7 @@ from app.modules.restaurants.service import initialize
 
 
 async def main() -> None:
-    engine = build_engine(Settings())
+    engine = build_engine(Settings.for_write())
     try:
         async with AsyncSession(engine) as session:
             await initialize(session)

@@ -50,6 +50,7 @@ class Category(CatalogEntry, Base):
 class Product(CatalogEntry, Base):
     __tablename__ = "products"
     __table_args__ = (
+        CheckConstraint("price <= 1000000", name="cap_products_price"),
         UniqueConstraint("restaurant_id", "id"),
         ForeignKeyConstraint(
             ["restaurant_id", "category_id"], ["categories.restaurant_id", "categories.id"]
@@ -87,6 +88,7 @@ class ModifierGroup(CatalogEntry, Base):
 class Modifier(CatalogEntry, Base):
     __tablename__ = "modifiers"
     __table_args__ = (
+        CheckConstraint("price_delta <= 1000000", name="cap_modifiers_price_delta"),
         UniqueConstraint("restaurant_id", "id", name="uq_modifier_scope"),
         ForeignKeyConstraint(
             ["restaurant_id", "modifier_group_id"],

@@ -1,6 +1,8 @@
 # Resto Service
 
-Асинхронный backend для Telegram Mini App. На этапе 7 доступны вход через Telegram, профиль, ресторан, каталог, корзина, оформление заказов, история, отмена и диагностика.
+Асинхронный backend для Telegram Mini App. На этапе 10 доступны вход через Telegram, профиль, ресторан, каталог, корзина, оформление заказов, история, отмена, административный API и диагностика.
+
+**Этап 10.** Перед запуском FastAPI дополнительно задать ADMIN_JWT_SECRET_KEY и ADMIN_RATE_LIMIT_KEY, список ADMIN_ALLOWED_ORIGINS и параметры cookie. [Готовый локальный запуск без изменения .env](docs/ADMIN_AUTH_CHECK.md#3-локальный-сервер). Значения по умолчанию приведены в .env.example с локальным исключением ADMIN_COOKIE_SECURE=false. При отсутствии параметра Secure включён. Секреты в репозиторий не добавлять.
 
 ## Окружение
 
@@ -11,6 +13,7 @@ Python 3.13, PostgreSQL 16, macOS или Linux. Выполняйте коман�
 | Переменные | Назначение |
 |---|---|
 | APP_NAME, APP_ENV | Заголовок OpenAPI и окружение. test и testing выбирают тестовую базу |
+| DB_LOCK_TIMEOUT_MS | Ожидание одной блокировки PostgreSQL в API, 1–60000 мс, по умолчанию 5000 |
 | DEBUG, LOG_LEVEL | DEBUG включает подробные логи приложения без HTTP-трассировок. Обычный уровень INFO |
 | API_V1_PREFIX | /api/v1 для будущих бизнес-маршрутов |
 | DATABASE_URL | Основная БД, схема postgresql+asyncpg или postgresql |
@@ -19,28 +22,35 @@ Python 3.13, PostgreSQL 16, macOS или Linux. Выполняйте коман�
 | TELEGRAM_BOT_TOKEN, TELEGRAM_INIT_DATA_MAX_AGE_SECONDS | Токен бота и срок действия initData в секундах |
 | JWT_SECRET_KEY, JWT_ALGORITHM, JWT_ACCESS_TOKEN_EXPIRE_MINUTES | Ключ, алгоритм и срок действия JWT в минутах |
 
-Для приложения, Alembic и скриптов заполните TELEGRAM_BOT_TOKEN и JWT_SECRET_KEY (отдельный случайный секрет длиной от 32 символов). Поддерживается HS256. Сроки действия должны быть положительными. Не публикуйте секреты и initData.
+Для обычного запуска приложения сначала задайте параметры панели из инструкции выше. Для приложения, Alembic и скриптов заполните TELEGRAM_BOT_TOKEN и JWT_SECRET_KEY (отдельный случайный секрет длиной от 32 символов). Поддерживается HS256. Сроки действия должны быть положительными. Не публикуйте секреты и initData.
+
+## Этап 9 · Условия проверки
+
+Целевая среда Linux — Debian 13, Python 3.13, PostgreSQL 16, venv и pip. Для пяти зависимостей macOS добавлены маркеры darwin. Версии не менялись. Установка на Debian пока не проверена. В отдельном чистом окружении после установки выполните `python -m pip check`.
+
+Для Alembic и скриптов admin_account, init_restaurant, seed_catalog и first_admin задавайте APP_ENV в окружении процесса. Одного .env для этих команд недостаточно. Допустимы development, production, test и testing. В режиме pytest всегда выбирается тестовая БД. Проверьте у администратора PostgreSQL, что тестовая роль не имеет CONNECT к основной базе, в том числе через PUBLIC и членство в других ролях. Используйте отдельную БД с именем resto_service_test_db, без параметров в URL. Проверка имени не различает два кластера с одинаковыми именами баз.
+
+Ревизия 0006 добавляет ограничения. Перед применением сохраните резервную копию, остановите параллельные записи и проверьте [пределы](docs/REQUIREMENTS.md#технические-пределы-этапа-9). Если обнаружены превышения, остановитесь и согласуйте обработку данных. Миграция не исправляет записи автоматически. Проверяйте сначала только тестовую БД. В случае 503 DATABASE_BUSY повтор оформления выполняйте с теми же телом и Idempotency-Key.
 
 ## Проверка
 
 ```bash
 python -m ruff check app tests migrations scripts
 python -m ruff format --check app tests migrations scripts
-python -m pytest -q tests/unit
+APP_ENV=test python -m pytest -q tests/unit
+APP_ENV=test python -m alembic heads
+APP_ENV=test python -m alembic current
 APP_ENV=test python -m alembic upgrade head
 APP_ENV=test python -m alembic current
 APP_ENV=test python -m alembic check
 APP_ENV=test python -m pytest -q tests/integration
-python -m alembic upgrade head
-python -m alembic current
-python -m alembic check
-python -m scripts.init_restaurant
-python -m uvicorn app.main:create_app --factory --reload
+APP_ENV=test python -m scripts.init_restaurant
+APP_ENV=test python -m uvicorn app.main:create_app --factory --no-proxy-headers --no-access-log
 ```
 
 Unit-тесты подменяют проверку подключения. Pytest принудительно выбирает тестовый URL. Интеграционные тесты используют PostgreSQL и проверяют имя подключённой базы. При отсутствии или неверном адресе тестовой БД подключение блокируется. Для полного прогона с покрытием используйте `APP_ENV=test python -m pytest --cov=app --cov-report=term-missing`.
 
-Alembic current должен показать 0005 (head). При старте приложения схема не меняется.
+Alembic current должен показать 0009 (head). При старте приложения схема не меняется.
 
 Во втором терминале проверьте ответы.
 
@@ -64,18 +74,18 @@ APP_ENV=development DATABASE_URL=postgresql+asyncpg://127.0.0.1:1/unreachable py
 
 Основная база выбирается при APP_ENV=development. Тестовой роли нужны права на временные таблицы. Интеграционные тесты используют синтетические подписи. Тест конкуренции создаёт запись со случайным Telegram ID и удаляет её после проверки.
 
-1. Запустите python -m scripts.init_restaurant повторно. GET /api/v1/restaurant должен вернуть ту же карточку Resto Service и settings с выключенным приёмом заказов. Контакты и адрес изначально не заполнены.
+1. Запустите APP_ENV=test python -m scripts.init_restaurant повторно. GET /api/v1/restaurant должен вернуть ту же карточку Resto Service и settings с выключенным приёмом заказов. Контакты и адрес изначально не заполнены.
 2. В локальном Swagger UI вызовите POST /api/v1/auth/telegram с телом {"initData":"..."} и свежей исходной строкой Telegram.WebApp.initData своего приложения. Неверная подпись даёт 401. Для автоматической проверки реальный бот не требуется.
 3. В Authorize вставьте только access_token. GET /api/v1/users/me возвращает профиль. PATCH по тому же адресу с {"phone":"+1 202 555 0123"} сохраняет номер в E.164. Попытка передать role даёт 422. После Logout запрос профиля даёт 401.
-4. После независимой проверки личности и Telegram ID выполните python -m scripts.first_admin. Дважды введите ID скрытым вводом. При наличии любого ADMIN операция заблокирована. Повторите GET профиля с действующим токеном и проверьте роль ADMIN.
+4. После независимой проверки личности и Telegram ID выполните APP_ENV=test python -m scripts.first_admin. Дважды введите ID скрытым вводом. При наличии любого ADMIN операция заблокирована. Повторите GET профиля с действующим токеном и проверьте роль ADMIN.
 
 ## Этап 4 · Демокаталог
 
 После миграции 0002 и инициализации одного ресторана можно заполнить демонстрационное меню. При первом запуске на пустом каталоге появятся 6 корней, 4 подкатегории, 21 товар и 5 групп. Повторный запуск сохраняет правки и добавляет отсутствующие демостроки. Физически удалённые демозаписи и привязки будут созданы снова. Настройки ресторана не меняются.
 
 ```bash
-python -m scripts.seed_catalog
-python -m uvicorn app.main:create_app --factory --reload
+APP_ENV=test python -m scripts.seed_catalog
+APP_ENV=test python -m uvicorn app.main:create_app --factory --no-proxy-headers --no-access-log
 ```
 
 В другом терминале выполните запросы без авторизации. Подставьте UUID из ответов /categories и /products.
@@ -161,7 +171,7 @@ python -m scripts.cart_swagger
 7. Для проверки DINE_IN запросите preview с этим типом. Удалите все поля доставки из тела, укажите необязательный table_number строкой, перенесите новые суммы с нулевым тарифом и используйте новый ключ demo-3.
 8. Нажмите Enter во втором терминале для восстановления исходных настроек. Убедитесь через GET /api/v1/restaurant, что они восстановились. При аварийном завершении процесса восстановление не гарантировано. При постороннем изменении настроек скрипт откажется их перезаписывать. Тестовые заказы сохраняются.
 
-После проверки при обычном окружении основной базы выполните python -m alembic upgrade head, python -m alembic current и python -m alembic check. Скрипт изменения настроек в основном окружении не требуется.
+Для отдельного обновления основной базы после приёмки используйте тот же порядок Alembic с явно заданным APP_ENV=production. Скрипт изменения настроек в основном окружении не требуется.
 
 ## Этап 7 · Статусы, история и отмена
 
@@ -187,8 +197,24 @@ APP_ENV=test python -m pytest -v --cov=app --cov-report=term-missing
 6. Второй заказ оставьте в NEW. Сравните карточку и список до и после cancellation_deadline_at. После срока can_cancel=false, статус остаётся NEW. POST отмены с {} возвращает 409 ORDER_CANCELLATION_EXPIRED. История не меняется. Завершите проверку в пределах 15 минут действия JWT. Если JWT и initData истекли, для нового тестового пользователя понадобится повторить сценарий с новыми заказами.
 7. Завершите оба приглашения checkout_settings, чтобы восстановить настройки тестовой БД. Остановите cart_swagger через Ctrl+C. Для административных переходов запустите APP_ENV=test python -m pytest -v tests/integration/test_lifecycle.py -k "progress or reject". Эти проверки вызывают сервис с тестовым ADMIN и удаляют созданные тестовые записи.
 
-После подтверждения результатов примените ревизию к основной БД по общей инструкции. Административных HTTP-маршрутов на этом этапе нет.
+После подтверждения результатов примените ревизию к основной БД по общей инструкции. На этапе 8 для этих операций добавлены административные HTTP-маршруты.
+
+## Этапы 8–10 · Административный API
+
+[Приёмка этапа 9](docs/STAGE_9_ACCEPTANCE.md) · [Авторизация и CLI](docs/ADMIN_AUTH_CHECK.md) · [Проверка каталога и заказов](docs/ADMIN_SWAGGER.md) · [Архитектура входа](docs/ADMIN_AUTH_PLAN.md).
+
+Текущая вершина 0009. Она добавляет часовой пояс ресторана и индексы аналитики. Сначала проверить на отдельной тестовой БД. Ревизия 0007 разрешает ADMIN без Telegram и создаёт четыре таблицы. Ревизия 0008 отзывает сессии при потере прав. Перед обновлением остановить прежний код и сохранить резервную копию. Не запускать старую версию после появления пользователей без Telegram.
+
+~~~bash
+APP_ENV=test python -m scripts.admin_account list
+~~~
+
+Если ADMIN отсутствует, выбрать create-first. Для существующего активного ADMIN без логина выбрать attach по проверенному UUID. Доступ через Telegram Bearer к /admin исключён. Публичной регистрации нет. Для CLI перечислены все операции и ограничения в инструкции по ссылке выше.
 
 ## Структура
 
 Модульный монолит. app/main.py собирает приложение, app/core отвечает за настройки, ошибки и логи, app/db управляет подключениями, app/api объединяет маршруты. migrations содержит окружение Alembic, tests разделены на unit и integration. См. [архитектуру](docs/ARCHITECTURE.md), [требования](docs/REQUIREMENTS.md) и [ход разработки](docs/PROGRESS.md).
+
+## Обзор ресторана · 11.6.2
+
+[Миграция 0009, запуск, проверки и ручная приёмка](docs/ANALYTICS_CHECK.md). Для работы календаря требуется системная база IANA. Новых npm- и Python-зависимостей нет.

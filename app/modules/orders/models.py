@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -37,6 +38,15 @@ class Status(StrEnum):
     REJECTED = "REJECTED"
 
 
+ACTIVE_STATUSES = (
+    Status.NEW,
+    Status.CONFIRMED,
+    Status.PREPARING,
+    Status.READY,
+    Status.OUT_FOR_DELIVERY,
+)
+
+
 def money(column: str, table: str) -> CheckConstraint:
     return CheckConstraint(
         f"{column} >= 0 AND {column} < 'Infinity'::numeric AND {column} = trunc({column})",
@@ -52,9 +62,13 @@ def status_check(column: str) -> CheckConstraint:
 class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
+        CheckConstraint("total <= 257000100000", name="cap_orders_total"),
+        CheckConstraint("delivery_fee <= 100000", name="cap_orders_delivery_fee"),
+        CheckConstraint("subtotal <= 257000000000", name="cap_orders_subtotal"),
         UniqueConstraint("restaurant_id", "order_number"),
         UniqueConstraint("restaurant_id", "id"),
         UniqueConstraint("restaurant_id", "user_id", "idempotency_key"),
+        Index("ix_orders_restaurant_created", "restaurant_id", "created_at", "id"),
         Index("ix_orders_owner", "restaurant_id", "user_id", "created_at", "id"),
         Index("ix_orders_status", "restaurant_id", "status", "created_at", "id"),
         Index("ix_orders_owner_status", "restaurant_id", "user_id", "status", "created_at", "id"),
@@ -117,6 +131,11 @@ class Order(Base):
 class OrderItem(Base):
     __tablename__ = "order_items"
     __table_args__ = (
+        CheckConstraint("item_total <= 257000000000", name="cap_order_items_item_total"),
+        CheckConstraint("unit_total <= 257000000", name="cap_order_items_unit_total"),
+        CheckConstraint("modifiers_total <= 256000000", name="cap_order_items_modifiers_total"),
+        CheckConstraint("product_price <= 1000000", name="cap_order_items_product_price"),
+        CheckConstraint("quantity <= 1000", name="cap_order_items_quantity"),
         UniqueConstraint("restaurant_id", "id"),
         UniqueConstraint("order_id", "position"),
         ForeignKeyConstraint(["restaurant_id", "order_id"], ["orders.restaurant_id", "orders.id"]),
@@ -152,6 +171,7 @@ class OrderItem(Base):
 class OrderItemModifier(Base):
     __tablename__ = "order_item_modifiers"
     __table_args__ = (
+        CheckConstraint("price_delta <= 1000000", name="cap_order_item_modifiers_price_delta"),
         UniqueConstraint("order_item_id", "modifier_id"),
         ForeignKeyConstraint(
             ["restaurant_id", "order_item_id"], ["order_items.restaurant_id", "order_items.id"]
@@ -178,6 +198,13 @@ class OrderStatusHistory(Base):
     __table_args__ = (
         ForeignKeyConstraint(["restaurant_id", "order_id"], ["orders.restaurant_id", "orders.id"]),
         UniqueConstraint("order_id", "new_status", name="uq_order_reached_status"),
+        Index(
+            "ix_history_completed_period",
+            "restaurant_id",
+            "created_at",
+            "order_id",
+            postgresql_where=text("new_status = 'COMPLETED'"),
+        ),
         Index("ix_order_history", "order_id", "created_at"),
         status_check("previous_status"),
         status_check("new_status"),

@@ -30,6 +30,9 @@ DELIVERY = {
     [
         {"customer_phone": "invalid"},
         {"delivery_address": "  "},
+        {"delivery_address": "bad\x00address"},
+        {"customer_comment": "bad\x00comment"},
+        {"courier_comment": "bad\x00comment"},
         {"delivery_latitude": 91},
         {"delivery_longitude": -181},
         {"delivery_latitude": None},
