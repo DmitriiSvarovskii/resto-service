@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Map as LeafletMap } from 'leaflet'
 import { LocateFixed } from 'lucide-react'
 import { BottomSheet, Button } from '../../components/ui'
+import { openLocationSettings, requestLocation } from '../auth/telegram'
 import type { Restaurant } from '../restaurant/Restaurant'
 import type { Point } from './model'
 
@@ -21,14 +22,22 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
   const [failed, fail] = useState(false)
   const [attempt, retry] = useState(0)
   const [geo, inform] = useState('')
+  const [locating, setLocating] = useState(false)
+  const [settings, offerSettings] = useState(false)
   const [ready, loaded] = useState(false)
   const marker = useRef<(value: Point) => void>(() => {})
-  const locationRequest = useRef(0)
-  const change = useCallback((value: Point) => {
-    locationRequest.current++
+  const locationRequest = useRef<AbortController | null>(null)
+  const stopLocating = useCallback(() => {
+    locationRequest.current?.abort()
+    locationRequest.current = null
+    setLocating(false)
+    offerSettings(false)
     inform('')
-    pick(value)
   }, [])
+  const change = useCallback((value: Point) => {
+    stopLocating()
+    pick(value)
+  }, [stopLocating])
 
   useEffect(() => {
     let disposed = false
@@ -59,6 +68,7 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
         pin.setLatLng(value).addTo(view)
         if (!view.getBounds().contains(value)) view.panTo(value)
       }
+      pin.on('dragstart', stopLocating)
       pin.on('dragend', () => change(pin.getLatLng().wrap()))
       view.on('click', event => change(event.latlng.wrap()))
       observer = new ResizeObserver(() => view.invalidateSize())
@@ -69,35 +79,77 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
     void init().catch(() => { if (!disposed) fail(true) })
     return () => {
       disposed = true
-      locationRequest.current++
+      locationRequest.current?.abort()
+      locationRequest.current = null
       observer?.disconnect()
       map.current?.remove()
       map.current = null
       marker.current = () => {}
     }
-  }, [center, attempt, change])
+  }, [center, attempt, change, stopLocating])
 
   useEffect(() => {
     if (ready && point) marker.current(point)
   }, [ready, point])
 
-  function locate() {
-    const request = ++locationRequest.current
+  async function locate() {
+    if (locationRequest.current || !ready || !map.current) return
+    const request = new AbortController()
+    locationRequest.current = request
+    setLocating(true)
+    offerSettings(false)
     inform('Определяем местоположение…')
-    navigator.geolocation.getCurrentPosition(({ coords }) => {
-      if (request !== locationRequest.current) return
-      const value = { lat: coords.latitude, lng: coords.longitude }
-      map.current?.setView(value, 16)
-      change(value)
-    }, () => {
-      if (request === locationRequest.current) inform('Не удалось определить место. Нажмите на карту.')
-    }, { timeout: 10000 })
+    const result = await requestLocation(request.signal)
+    if (request.signal.aborted || locationRequest.current !== request || !map.current) return
+    locationRequest.current = null
+    setLocating(false)
+    switch (result.kind) {
+      case 'success':
+        map.current.setView(result.point, 16)
+        pick(result.point)
+        inform('Место найдено. Проверьте точку на карте.')
+        break
+      case 'denied':
+        offerSettings(result.settings)
+        inform(result.settings
+          ? 'Нет доступа. Разрешите геолокацию в Telegram или выберите точку вручную.'
+          : 'Нет разрешения на геолокацию. Выберите точку вручную.')
+        break
+      case 'unavailable':
+        inform('Геолокация отключена или недоступна. Выберите точку вручную.')
+        break
+      case 'timeout':
+        inform('Время ожидания истекло. Повторите запрос или выберите точку вручную.')
+        break
+      case 'invalid':
+        inform('Получены неверные координаты. Выберите точку вручную.')
+        break
+      case 'error':
+        inform('Не удалось определить место. Повторите запрос или выберите точку вручную.')
+        break
+      case 'cancelled':
+        inform('')
+    }
+  }
+
+  function openSettings() {
+    inform(openLocationSettings()
+      ? 'После разрешения доступа нажмите «Моё местоположение».'
+      : 'Не удалось открыть настройки. Выберите точку вручную.')
   }
 
   return <BottomSheet title="Укажите точку доставки" close={close} footer={<div className="map-actions">
-    {failed && <button onClick={() => { loaded(false); fail(false); retry(n => n + 1) }}>Карта недоступна · Повторить</button>}
+    {failed && <button onClick={() => {
+      stopLocating()
+      loaded(false)
+      fail(false)
+      retry(n => n + 1)
+    }}>Карта недоступна · Повторить</button>}
     {geo && <p role="status">{geo}</p>}
-    {navigator.geolocation && <button onClick={locate}><LocateFixed size={18} /> Моё местоположение</button>}
+    {settings && <button onClick={openSettings}>Настройки геолокации Telegram</button>}
+    <button disabled={!ready || locating || failed} onClick={locate}>
+      <LocateFixed size={18} /> Моё местоположение
+    </button>
     <Button disabled={!ready || !point || failed} onClick={() => point && save({ lat: +point.lat.toFixed(6), lng: +point.lng.toFixed(6) })}>
       Подтвердить адрес
     </Button>
