@@ -10,14 +10,13 @@ import { barrier, type Receipt } from '../features/checkout/model'
 import { CartContext, useCart } from '../features/cart/useCart'
 import { CartBar, CartScreen, CartDialog, Feedback } from '../features/cart/Cart'
 import { ProductSheet } from '../features/cart/ProductSheet'
-import { backButton, initialize } from '../features/auth/telegram'
+import { backButton } from '../features/auth/telegram'
 import { useAccess } from '../features/auth/Access'
 import { RestaurantHeader, modes, type Mode, type Restaurant } from '../features/restaurant/Restaurant'
 import { Catalog } from '../features/catalog/Catalog'
 import { sections, type Menu } from '../features/catalog/model'
 
 export function MenuPage() {
-  useEffect(initialize, [])
   const place = useQuery({
     queryKey: ['restaurant'], queryFn: ({ signal }) => read<Restaurant>('/restaurant', signal),
   })

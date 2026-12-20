@@ -5,19 +5,23 @@
   --muted:#666964; --line:#E5E6E2; --accent:#C43D23; --pressed:#A6311B;
   --on-accent:#FFFFFF; --success:#227047; --danger:#B42332;
   --scrim:#17191666; --shadow:0 2px 8px #1719161A; --gap:12px; --pad:16px;
+  /* Browser and SDK device insets cover the same system UI.
+     Content insets reserve additional space for Telegram controls. */
   --top:calc(max(env(safe-area-inset-top,0px), var(--device-top,0px)) + var(--content-top,0px));
   --bottom:calc(max(env(safe-area-inset-bottom,0px), var(--device-bottom,0px)) + var(--content-bottom,0px));
   --left:calc(max(env(safe-area-inset-left,0px), var(--device-left,0px)) + var(--content-left,0px));
   --right:calc(max(env(safe-area-inset-right,0px), var(--device-right,0px)) + var(--content-right,0px));
+  --usable-height:max(0px, calc(var(--viewport,100dvh) - var(--top)));
+  --view-end:max(0px, calc(100% - var(--view-y,0px) - var(--viewport,100dvh)));
   font-family:'Inter Variable',system-ui,sans-serif;
   color:var(--ink); background:var(--canvas); font-size:16px;
   -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%;
 }
 @media (max-width:349px) { :root { --pad:12px; --gap:8px } }
 body { margin:0; overflow:hidden; overflow-wrap:anywhere }
-#root { padding:var(--top) var(--right) 0 var(--left) }
+#root { position:fixed; inset:var(--view-y,0px) 0 auto; padding:var(--top) var(--right) 0 var(--left) }
 main {
-  max-width:480px; margin:auto; height:calc(var(--viewport,100dvh) - var(--top));
+  max-width:480px; margin:auto; height:var(--usable-height);
   overflow-y:auto; overscroll-behavior-y:contain; scrollbar-width:none;
 }
 main::-webkit-scrollbar,.rail::-webkit-scrollbar { display:none }
@@ -72,11 +76,11 @@ article { min-width:0; font-size:15px; line-height:20px; font-weight:500 }
 .price { margin:8px 0 4px; font-size:18px; line-height:24px; font-weight:700; font-variant-numeric:tabular-nums }
 article small { display:block; margin-top:4px; font-size:13px; line-height:18px; color:var(--muted); font-weight:450 }
 main:has(dialog[open]) { overflow:hidden }
-dialog { position:fixed; padding:0; border:0; inset:auto var(--right) 0 var(--left); margin-inline:auto; width:calc(100% - var(--left) - var(--right));
+dialog { position:fixed; padding:0; border:0; inset:auto var(--right) var(--view-end) var(--left); margin-inline:auto; width:calc(100% - var(--left) - var(--right));
   max-width:480px; max-height:none; background:transparent; color:var(--ink) }
 dialog::backdrop { background:var(--scrim) }
 .sheet { background:var(--surface); border-radius:28px 28px 0 0; padding:12px var(--pad) calc(16px + var(--bottom));
-  display:flex; flex-direction:column; max-height:calc((var(--viewport,100dvh) - var(--top)) * .9);
+  display:flex; flex-direction:column; max-height:calc(var(--usable-height) * .9); overflow:auto;
   animation:enter .22s ease-out }
 @keyframes enter { from { transform:translateY(32px); opacity:0 } }
 .sheet header { flex:none; padding-bottom:8px }
