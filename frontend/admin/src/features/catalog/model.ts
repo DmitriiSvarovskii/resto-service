@@ -9,11 +9,11 @@ interface Entry {
   name: string
   description: string | null
   sort_order: number
-  image_url: string | null
   is_active: boolean
 }
 export interface Category extends Entry { parent_id: string | null }
 export interface Product extends Entry {
+  image_url: string | null
   category_id: string
   price: string
   weight: number | null
@@ -63,7 +63,7 @@ export function schema(product: boolean) {
   return z.object({
     name: text(200).refine(Boolean, 'validation.enterAName'),
     description: text(2000),
-    image_url: text(2048).refine(value => !value || photoUrl(value), 'validation.enterAURLStartingWithHttp'),
+    image_url: text(2048).refine(value => !value || photoUrl(value), 'validation.enterAURLStartingWithHttp').optional(),
     category: z.string().refine(value => (!product && !value) || categoryId.safeParse(value).success,
       'catalog.selectACategory'),
     sort_order: z.string().refine(value => integer(value), 'validation.enterAWholeNumberFrom0'),
@@ -79,9 +79,10 @@ export function initial(editor: Editor): Values {
   const item = editor.item
   const dish = editor.kind === 'products' ? editor.item : undefined
   return {
-    name: item?.name ?? '', image_url: item?.image_url ?? '', description: item?.description ?? '',
+    name: item?.name ?? '', description: item?.description ?? '',
     sort_order: String(item?.sort_order ?? 0), is_active: item?.is_active ?? true,
     category: editor.kind === 'categories' ? editor.item?.parent_id ?? editor.parent ?? '' : dish?.category_id ?? '',
+    ...(editor.kind === 'products' ? { image_url: dish?.image_url ?? '' } : {}),
     price: dish?.price.replace(/\.0+$/, '') ?? '', weight: String(dish?.weight ?? ''),
     is_available: dish?.is_available ?? true,
   }
@@ -89,11 +90,11 @@ export function initial(editor: Editor): Values {
 
 function payload(values: Values, product: boolean): Record<string, unknown> {
   const common = {
-    name: values.name, image_url: values.image_url || null, description: values.description || null,
+    name: values.name, description: values.description || null,
     is_active: values.is_active, sort_order: Number(values.sort_order),
   }
   return product ? {
-    ...common, category_id: values.category, price: BigInt(values.price).toString(),
+    ...common, image_url: values.image_url || null, category_id: values.category, price: BigInt(values.price).toString(),
     weight: values.weight ? Number(values.weight) : null, is_available: values.is_available,
   } : { ...common, parent_id: values.category || null }
 }

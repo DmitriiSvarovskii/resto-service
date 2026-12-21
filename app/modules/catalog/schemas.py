@@ -15,7 +15,6 @@ class Item(BaseModel):
 class CategoryView(Item):
     parent_id: UUID | None
     description: str | None
-    image_url: str | None
 
 
 class ModifierView(Item):

@@ -7,7 +7,7 @@
 article { position:relative }
 .inspect { position:absolute; inset:0; z-index:1; border-radius:20px }
 .inspect:enabled:active { background:transparent }
-.add,.variants,.photo .stepper { position:absolute; z-index:2; color:var(--ink); box-shadow:var(--shadow) }
+.add,.variants,.photo .stepper { position:absolute; z-index:2; color:var(--accent); box-shadow:var(--shadow) }
 .products { isolation:isolate }
 .variants { left:8px; bottom:8px; background:white; min-width:44px; border-radius:24px; font-weight:650 }
 .stepper,.split { display:flex; align-items:center; justify-content:space-between; font-variant-numeric:tabular-nums }

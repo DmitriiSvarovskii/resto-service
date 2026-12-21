@@ -114,12 +114,12 @@ export function CatalogEditor({ editor, rows, close, saved }: {
           <label>{tr('catalog.price')}<Input inputMode="numeric" {...register('price')} />{issue('price')}</label>
           <label>{tr('catalog.weightG')}<Input inputMode="numeric" {...register('weight')} />{issue('weight')}</label>
         </div>}
-        <div className="flex items-center gap-3">
-          <Preview url={watch('image_url').trim()} />
+        {product && <div className="flex items-center gap-3">
+          <Preview url={(watch('image_url') ?? '').trim()} />
           <label className="flex-1 min-w-0">{tr('catalog.photoURL')}
             <Input placeholder="https://" type="url" {...register('image_url')} />{issue('image_url')}
           </label>
-        </div>
+        </div>}
         <label>{tr('catalog.displayOrder')}<Input inputMode="numeric" {...register('sort_order')} />{issue('sort_order')}</label>
         {toggle('is_active', product ? tr('catalog.activeDish') : tr('catalog.active'))}
         {product && toggle('is_available', tr('catalog.availableToOrder'))}

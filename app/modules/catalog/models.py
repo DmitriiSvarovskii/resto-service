@@ -44,7 +44,6 @@ class Category(CatalogEntry, Base):
 
     parent_id: Mapped[UUID | None]
     description: Mapped[str | None] = mapped_column(String(2000))
-    image_url: Mapped[str | None] = mapped_column(String(2048))
 
 
 class Product(CatalogEntry, Base):

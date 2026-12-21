@@ -129,7 +129,7 @@ erDiagram
 | User | Уникальный telegram_id BIGINT (nullable только у ADMIN), username, first_name, last_name, phone, role, is_active |
 | Restaurant | Название, описание, адрес, координаты, телефон, currency, is_active |
 | RestaurantSettings | Уникальный restaurant_id, max_cart_items и max_cart_units (> 0), accepting_orders, delivery_enabled, dine_in_enabled, неотрицательные cancellation_timeout_seconds, delivery_fee и minimum_delivery_order_amount. Создаётся вместе с рестораном |
-| Category | restaurant_id, nullable parent_id, название, описание, image_url, sort_order, is_active. Запрет ссылки на себя |
+| Category | restaurant_id, nullable parent_id, название, описание, sort_order, is_active. Запрет ссылки на себя |
 | Product | category_id, название, описание, image_url, weight, sort_order, price ≥ 0, is_active, is_available |
 | ModifierGroup | restaurant_id, название, описание, sort_order, is_active, 0 ≤ min_selections ≤ max_selections |
 | Modifier | modifier_group_id, название, price_delta, sort_order, is_active, is_available |

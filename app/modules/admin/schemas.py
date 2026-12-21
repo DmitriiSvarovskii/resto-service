@@ -79,10 +79,9 @@ class EntryPatch(Patch):
 
 
 class CategoryPatch(EntryPatch):
-    nullable = frozenset({"parent_id", "description", "image_url"})
+    nullable = frozenset({"parent_id", "description"})
     parent_id: UUID | None = None
     description: Description | None = None
-    image_url: ImageURL | None = None
 
 
 class CategoryCreate(CategoryPatch):
@@ -186,7 +185,6 @@ class Entry(BaseModel):
 class CategoryView(Entry):
     parent_id: UUID | None
     description: str | None
-    image_url: str | None
 
 
 class ProductView(Entry):

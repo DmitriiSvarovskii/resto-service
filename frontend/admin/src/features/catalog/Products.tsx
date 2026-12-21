@@ -108,7 +108,6 @@ export function Products() {
             <div><b>{rupees(item.price)}</b><p>{tr('catalog.sortOrder')} {num(item.sort_order)}</p></div>
             <span className={'badge ' + (item.is_active ? 'success' : 'warning')}>{item.is_active ? tr('catalog.activeDish') : tr('catalog.inactiveLabel')}</span>
             <div className="catalog-actions">
-              <span>{tr('catalog.availableToOrder')}</span>
               <Switch aria-label={tr('catalog.availableToOrderLabel', { value: item.name })} checked={item.is_available}
                 disabled={!!pending} aria-busy={pending === item.id} onCheckedChange={() => toggle(item)} />
               <button className="icon" disabled={!!pending} title={tr('catalog.edit')} aria-label={tr('catalog.editLabel', { value: item.name })}
