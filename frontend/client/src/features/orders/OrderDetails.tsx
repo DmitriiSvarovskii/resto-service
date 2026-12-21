@@ -1,3 +1,5 @@
+import { tr, num } from '../../i18n'
+import { LanguageSwitch } from '../../i18n/Language'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
@@ -15,12 +17,12 @@ function StatusCard({ order }: { order: Order }) {
   const stage = progress(mode, status)
   return <section className="order-card tracking">
     <time dateTime={order.created_at}>{date(order.created_at)}</time>
-    <h2 className={status}>{states[status]}</h2>
+    <h2 className={status}>{states[status] ?? tr('orders.unknown')}</h2>
     {stage && <>
-      <div className="segments" role="img" aria-label={'Этап ' + stage.current + ' из ' + stage.steps.length}>
+      <div className="segments" role="img" aria-label={tr('orders.stage', { current: num(stage.current), total: num(stage.steps.length) })}>
         {stage.steps.map((step, index) => <span key={step} className={index < stage.current ? 'filled' : ''} />)}
       </div>
-      <small>Этап {stage.current} из {stage.steps.length} · {fulfillment(mode)}</small>
+      <small>{tr('orders.stage', { current: num(stage.current), total: num(stage.steps.length) })} · {fulfillment(mode)}</small>
     </>}
     {status === 'CANCELLED' && order.cancellation_reason && <p>{order.cancellation_reason}</p>}
     {status === 'REJECTED' && order.rejection_reason && <p>{order.rejection_reason}</p>}
@@ -33,22 +35,22 @@ export function Contents({ order }: { order: Order }) {
     <section className="order-card receiving">
       <h3>{fulfillment(order.fulfillment_type)}</h3>
       {delivery && order.delivery_address && <p>{order.delivery_address}</p>}
-      {!delivery && order.table_number && <p>Стол · {order.table_number}</p>}
+      {!delivery && order.table_number && <p>{tr('orders.table', { table: order.table_number })}</p>}
       {order.customer_phone && <p>{order.customer_phone}</p>}
-      {delivery && order.courier_comment && <p><small>Курьеру</small>{order.courier_comment}</p>}
-      {order.customer_comment && <p><small>К заказу</small>{order.customer_comment}</p>}
+      {delivery && order.courier_comment && <p><small>{tr('orders.courier')}</small>{order.courier_comment}</p>}
+      {order.customer_comment && <p><small>{tr('orders.notes')}</small>{order.customer_comment}</p>}
     </section>
     <section className="order-card">
-      <h3>Состав заказа</h3>
+      <h3>{tr('orders.items')}</h3>
       {order.items.map(row => <div key={row.id} className="order-line">
         <div className="split"><span>{row.product_name}</span><strong>{rubles(row.item_total)}</strong></div>
         {!!row.modifiers.length && <small>{row.modifiers.map(m => m.modifier_name).join(', ')}</small>}
-        <small>{row.quantity} × {rubles(row.unit_total)}</small>
+        <small>{num(row.quantity)} × {rubles(row.unit_total)}</small>
       </div>)}
       <div className="order-total">
-        <div className="split">Блюда<span>{rubles(order.subtotal)}</span></div>
-        {delivery && <div className="split">Доставка<span>{rubles(order.delivery_fee)}</span></div>}
-        <strong className="split">Итого<span>{rubles(order.total)}</span></strong>
+        <div className="split">{tr('common.food')}<span>{rubles(order.subtotal)}</span></div>
+        {delivery && <div className="split">{tr('common.delivery')}<span>{rubles(order.delivery_fee)}</span></div>}
+        <strong className="split">{tr('common.total')}<span>{rubles(order.total)}</span></strong>
       </div>
     </section>
   </>
@@ -66,12 +68,12 @@ function Timeline({ user, id, status }: { user: Account; id: string; status: Sta
     previous.current = status
   }, [status, refetch])
   return <section className="order-card">
-    <h3>История заказа</h3>
-    {history.isPending && <Notice>Загружаем историю…</Notice>}
+    <h3>{tr('orders.history')}</h3>
+    {history.isPending && <Notice>{tr('orders.historyLoading')}</Notice>}
     {history.error && <Notice retry={() => refetch()}>{message(history.error)}</Notice>}
     {!denied(history.error) && <ol className="timeline">
       {history.data?.items.map((entry, index) => <li key={index}>
-        {entry.new_status === 'NEW' ? 'Заказ оформлен' : states[entry.new_status]}
+        {entry.new_status === 'NEW' ? tr('checkout.success') : states[entry.new_status] ?? tr('orders.unknown')}
         <time dateTime={entry.created_at}>{date(entry.created_at)}</time>
       </li>)}
     </ol>}
@@ -110,7 +112,7 @@ export function OrderDetails({ user, id, back }: { user: Account; id: string; ba
   const [confirm, show] = useState(false)
   const [busy, wait] = useState(false)
   const sending = useRef(false)
-  const [notice, notify] = useState('')
+  const [notice, notify] = useState<{ error: unknown; unverified?: boolean }>()
   const [unverified, mark] = useState<number>()
   const detail = useQuery({
     queryKey: key, staleTime: 0, enabled: !busy,
@@ -123,7 +125,8 @@ export function OrderDetails({ user, id, back }: { user: Account; id: string; ba
   const left = useRemaining(busy ? undefined : order, refetch)
   const status = order?.status
   const awaitingCheck = unverified === detail.dataUpdatedAt
-  const feedback = unverified !== undefined && !awaitingCheck ? '' : notice
+  const feedback = !notice || (unverified !== undefined && !awaitingCheck) ? ''
+    : notice.unverified ? tr('orders.verify', { reason: message(notice.error) }) : message(notice.error)
   const close = useCallback(() => { if (!sending.current) show(false) }, [])
   const modal = confirm && !!order && (busy || !!left)
   useEffect(() => {
@@ -137,17 +140,17 @@ export function OrderDetails({ user, id, back }: { user: Account; id: string; ba
     if (sending.current || !order || !seconds(order, Date.now())) return
     sending.current = true
     wait(true)
-    notify('')
+    notify(undefined)
     mark(undefined)
     try {
       await cache.cancelQueries({ queryKey: key })
       const result = await cancelOrder(user.client, id)
       cache.setQueryData(key, result.order)
-      notify(result.notice)
+      if ('error' in result && result.order.status !== 'CANCELLED') notify({ error: result.error })
       void cache.invalidateQueries({ queryKey: ['orders', user.id] })
     } catch (error) {
       mark(detail.dataUpdatedAt)
-      notify('Не удалось проверить отмену. ' + message(error))
+      notify({ error, unverified: true })
     } finally {
       sending.current = false
       wait(false)
@@ -157,10 +160,10 @@ export function OrderDetails({ user, id, back }: { user: Account; id: string; ba
 
   return <main className="orders pad">
     <header>
-      <IconButton label="Назад" onClick={back}><ArrowLeft /></IconButton>
-      <h2>Заказ{order && ' № ' + order.order_number}</h2>
-    </header>
-    {detail.isPending && <Notice>Загружаем заказ…</Notice>}
+      <IconButton label={tr('common.back')} onClick={back}><ArrowLeft /></IconButton>
+      <h2>{order ? tr('orders.number', { number: order.order_number }) : tr('orders.title')}</h2>
+    <LanguageSwitch /></header>
+    {detail.isPending && <Notice>{tr('orders.loading')}</Notice>}
     {detail.error && <Notice retry={denied(detail.error) ? undefined : () => refetch()}>{message(detail.error)}</Notice>}
     {order && <>
       <StatusCard order={order} />
@@ -168,15 +171,15 @@ export function OrderDetails({ user, id, back }: { user: Account; id: string; ba
       <Contents order={order} />
       <Timeline user={user} id={id} status={order.status} />
       {(busy || left > 0) && <div className="cancel-order">
-        {!busy && <p>Отменить заказ можно ещё {clock(left)}</p>}
+        {!busy && <p>{tr('orders.remaining', { time: clock(left) })}</p>}
         <button disabled={busy || awaitingCheck || !!detail.error}
-          onClick={() => show(true)}>Отменить заказ</button>
+          onClick={() => show(true)}>{tr('orders.cancel')}</button>
       </div>}
-      {modal && <BottomSheet title="Отменить заказ?" close={close}>
-        <p>После отмены восстановить заказ не получится.</p>
+      {modal && <BottomSheet title={tr('orders.question')} close={close}>
+        <p>{tr('orders.warning')}</p>
         <div className="cancel-actions">
-          <Button disabled={busy || !left || !!detail.error} onClick={cancel}>{busy ? 'Отменяем…' : 'Отменить заказ'}</Button>
-          <button disabled={busy} onClick={close}>Оставить заказ</button>
+          <Button disabled={busy || !left || !!detail.error} onClick={cancel}>{busy ? tr('orders.cancelling') : tr('orders.cancel')}</Button>
+          <button disabled={busy} onClick={close}>{tr('orders.keep')}</button>
         </div>
       </BottomSheet>}
     </>}

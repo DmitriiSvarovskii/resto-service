@@ -1,3 +1,5 @@
+import { tr } from '../i18n'
+import { LanguageSwitch } from '../i18n/Language'
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { backButton } from '../features/auth/telegram'
@@ -13,12 +15,12 @@ export function IconButton({ label, ...props }: ComponentProps<'button'> & { lab
 export function Notice({ children, retry }: { children: ReactNode; retry?: () => void }) {
   return <div className="notice" role={retry ? 'alert' : 'status'}>
     <p>{children}</p>
-    {retry && <Button onClick={retry}>Повторить</Button>}
+    {retry && <Button onClick={retry}>{tr('common.retry')}</Button>}
   </div>
 }
 
 export function LoadingSkeleton() {
-  return <div role="status" aria-label="Загружаем меню" className="skeleton pad">
+  return <div role="status" aria-label={tr('menu.loading')} className="skeleton pad">
     <div className="placeholder" />
     <div className="grid grid-cols-2 gap-3">
       {[1, 2, 3, 4].map(i => <div className="placeholder aspect-square" key={i} />)}
@@ -47,9 +49,10 @@ export function BottomSheet({ title, children, close, detail, footer }: {
         }} onPointerUp={event => {
           if (event.currentTarget.hasPointerCapture(event.pointerId) && event.clientY - start.current > 72) close()
         }} />
-        <IconButton className="dismiss" label="Закрыть" onClick={close}><X /></IconButton>
+        <LanguageSwitch />
+        <IconButton className="dismiss" label={tr('common.close')} onClick={close}><X /></IconButton>
       </> : <header className="flex items-center justify-between gap-2">
-        <h2>{title}</h2><IconButton label="Закрыть" onClick={close}><X /></IconButton>
+        <h2>{title}</h2><LanguageSwitch /><IconButton label={tr('common.close')} onClick={close}><X /></IconButton>
       </header>}
       <div className="sheet-body">{children}</div>
       {footer}

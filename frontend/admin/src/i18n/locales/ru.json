@@ -460,5 +460,21 @@
   "validation.money": "Целые рубли от 0 до {{max}}",
   "validation.number": "Целое число от {{min}} до {{max}}",
   "validation.password": "От {{min}} до 128 символов.",
-  "validation.passwordsDoNotMatch": "Пароли не совпадают."
+  "validation.passwordsDoNotMatch": "Пароли не совпадают.",
+  "content.title": "Языки",
+  "content.source": "Исходный язык",
+  "content.original": "Оригинал",
+  "content.unknown": "Не определён",
+  "content.main": "Язык контента по умолчанию",
+  "content.on": "Включён",
+  "content.off": "Выключен",
+  "content.stats": "Заполнено {{filled}} из {{total}} · Нет названия у {{missing}} · {{percent}}",
+  "content.hint": "Английский и язык по умолчанию всегда включены. Отключение языка сохраняет переводы.",
+  "content.full": "Заполнено",
+  "content.partial": "Частично",
+  "content.empty": "Нет перевода",
+  "content.tabs": "Язык редактирования",
+  "content.blank": "Оставить описание намеренно пустым",
+  "content.fallback": "Без описания используется резервный перевод.",
+  "content.saved": "Языки сохранены"
 }

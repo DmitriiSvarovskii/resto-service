@@ -102,3 +102,17 @@ dialog::backdrop { background:var(--scrim) }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important }
 }
+
+/* Header controls inherit the WebView insets from #root or the modal. */
+.lang-box { flex:none; position:relative; margin-left:auto; width:80px }
+.lang-options { display:flex; background:var(--subtle); padding:2px; border-radius:14px }
+.lang-options button { flex:1; min-height:36px; border-radius:12px; font-size:13px;
+  font-weight:650; color:var(--muted); line-height:1 }
+.lang-options button[aria-pressed=true] { background:var(--surface); color:var(--accent); box-shadow:var(--shadow) }
+.lang-box .lang-retry { font-size:12px; line-height:16px; color:var(--danger); background:var(--surface);
+  border-radius:12px; padding:4px; max-width:100% }
+.sheet.detail > .lang-box { position:absolute; top:14px; left:12px; z-index:2; box-shadow:var(--shadow); border-radius:14px }
+.sheet header,.checkout header,.orders > header { flex-wrap:wrap }
+.sheet header h2,.checkout header h2,.orders > header h2 { min-width:0; flex:1 1 116px }
+.menu-heading > .lang-box + button { margin-left:0 }
+.success > .lang-box { align-self:flex-end }

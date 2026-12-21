@@ -1,9 +1,11 @@
+import type { Translations } from '@/features/content/model'
 import { msg } from '@/i18n'
 import { z } from 'zod'
 import type { QueryClient } from '@tanstack/react-query'
 
 interface Entry {
   id: string
+  translations?: Translations
   name: string
   description: string | null
   sort_order: number

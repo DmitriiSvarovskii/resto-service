@@ -51,7 +51,7 @@ article { position:relative }
 .dock .hint,.basket .hint { text-align:center; font-size:14px }
 .dock .hint { padding-top:0 }
 .feedback { background:white; font-size:14px; color:var(--muted); text-align:center; padding:6px 12px }
-.feedback button,.position .change,.basket header button:last-child { color:var(--accent); padding-inline:6px }
+.feedback button,.position .change,.basket header > button:last-child { color:var(--accent); padding-inline:6px }
 .store > .feedback { position:relative; flex:none; z-index:4; box-shadow:var(--shadow) }
 .feedback[data-pending=true]:not(:has(button)) {
   position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); pointer-events:none
@@ -65,7 +65,7 @@ article { position:relative }
 @keyframes cart-pending { from { opacity:.3 } to { opacity:1 } }
 .basket { padding-bottom:calc(24px + var(--bottom)) }
 .basket header { padding-block:10px; justify-content:start }
-.basket header button:last-child { margin-left:auto }
+.basket header > button:last-child { margin-left:auto }
 .position,.totals { margin-bottom:10px; display:grid; gap:12px }
 .sheet .position { padding-inline:0 }
 .position.invalid { background:#fff3ef }

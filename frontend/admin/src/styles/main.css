@@ -200,3 +200,15 @@ select.field { appearance:none; padding-right:38px; min-width:175px }
   .page-head .language-control { flex-shrink:0; max-width:45% }
   .page-head .language-control > span { flex-basis:100% }
 }
+
+.copy-fields { display:grid; gap:10px; min-width:0 }
+.copy-fields textarea.field { width:100%; min-height:72px; resize:vertical }
+.copy-fields label.copy-blank { display:flex; align-items:center; gap:8px; font-weight:500; cursor:pointer }
+.copy-fields .copy-blank input { width:16px; height:16px; flex:none; accent-color:var(--primary) }
+.copy-tabs,.copy-summary { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.copy-summary { margin-top:4px; color:var(--muted); font-size:10px; font-weight:600 }
+.copy-state { white-space:nowrap }
+.copy-state.full { color:var(--primary) }
+.copy-tabs button { font-size:12px; font-weight:600; padding:7px 12px; min-height:34px;
+  color:var(--muted); border:1px solid var(--border); border-radius:8px }
+.copy-tabs button[aria-pressed=true] { border-color:var(--primary); background:var(--light); color:var(--primary) }

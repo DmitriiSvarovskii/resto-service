@@ -1,20 +1,21 @@
+import { currentLanguage, tr } from '../../i18n'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { RequestError, session } from '../../api/client'
+import { RequestError, session, type Profile } from '../../api/client'
 import { Button, Notice } from '../../components/ui'
 import { telegram } from './telegram'
 
 const account = session(() => telegram()?.initData)
 
-export interface Account { id: string; phone?: string | null; client: ReturnType<typeof session> }
+export interface Account { client_language_code?: Profile['client_language_code']; id: string; phone?: string | null; client: ReturnType<typeof session> }
 
 function LocalAccess({ login }: { login: (value: Account) => void }) {
-  const [status, set] = useState('')
+  const [status, set] = useState<{ name?: string }>()
   const [busy, wait] = useState(false)
   const local = useRef('')
   const client = useRef<ReturnType<typeof session> | null>(null)
   return <details className="local pad">
-    <summary>{status || 'Тестовый вход'}</summary>
+    <summary>{status ? status.name ? tr('auth.signed', { name: status.name }) : tr('auth.localError') : tr('auth.test')}</summary>
     <form onSubmit={async event => {
       event.preventDefault()
       if (busy || local.current) return
@@ -29,18 +30,18 @@ function LocalAccess({ login }: { login: (value: Account) => void }) {
         local.current = data
         client.current = session(() => local.current)
         const profile = await client.current.profile()
-        login({ client: client.current, id: profile.id, phone: profile.phone })
-        set('Вход выполнен · ' + profile.first_name)
+        login({ client: client.current, id: profile.id, client_language_code: profile.client_language_code, phone: profile.phone })
+        set({ name: profile.first_name })
         if (panel) panel.open = false
       } catch {
-        set('Не удалось войти. Используйте свежие данные Local.')
+        set({})
       } finally {
         local.current = ''
         wait(false)
       }
     }}>
-      <input type="password" autoComplete="off" name="data" aria-label="Тестовая initData" placeholder="JSON Local" required />
-      <Button type="submit" disabled={busy}>Войти</Button>
+      <input type="password" autoComplete="off" name="data" aria-label={tr('auth.data')} placeholder={tr('auth.json')} required />
+      <Button type="submit" disabled={busy}>{tr('auth.login')}</Button>
     </form>
   </details>
 }
@@ -49,7 +50,7 @@ const automatic = import.meta.env.DEV && import.meta.env.LOCAL_LOGIN === true &&
   location.origin === 'http://127.0.0.1:5174' && !telegram()
   ? session(async () => {
       const result = await fetch('/_local/login', {
-        method: 'POST', headers: { 'X-Local-Login': '1' }, cache: 'no-store', redirect: 'error',
+        method: 'POST', headers: { 'X-Local-Login': '1', 'Accept-Language': currentLanguage() }, cache: 'no-store', redirect: 'error',
       })
       if (!result.ok) throw new RequestError(503)
       return (await result.json()).initData as string
@@ -65,15 +66,15 @@ export function useAccess() {
   const testing = !app && import.meta.env.DEV && location.origin === 'http://127.0.0.1:5174' &&
     new URLSearchParams(location.search).get('local') === '1'
   const blocked = profile.error instanceof RequestError && [401, 403, 422].includes(profile.error.status)
-  const prompt = automatic ? 'Проверьте тестовый вход.' : testing ? 'Используйте тестовый вход в начале меню.' : 'Откройте меню через Telegram.'
-  const access = automatic ? <div className="test-badge">Тестовый режим
-    {profile.error && <Notice retry={() => profile.refetch()}>Проверьте запуск тестового сервера.</Notice>}
+  const prompt = automatic ? tr('auth.check') : testing ? tr('auth.local') : tr('auth.telegram')
+  const access = automatic ? <div className="test-badge">{tr('auth.testMode')}
+    {profile.error && <Notice retry={() => profile.refetch()}>{tr('auth.server')}</Notice>}
   </div> : testing ? <LocalAccess login={login} /> : !app
-    ? <p className="hint pad">Для входа откройте меню через Telegram.</p>
+    ? <p className="hint pad">{tr('auth.open')}</p>
     : profile.error && <Notice retry={blocked ? undefined : () => profile.refetch()}>
-        {blocked ? 'Для входа откройте приложение заново в Telegram.' : 'Не удалось загрузить профиль.'}
+        {blocked ? tr('auth.reopen') : tr('auth.profile')}
       </Notice>
   const user = app || automatic ? profile.data && (!blocked || !!automatic)
-    ? { id: profile.data.id, phone: profile.data.phone, client: automatic ?? account } : undefined : local
+    ? { id: profile.data.id, client_language_code: profile.data.client_language_code, phone: profile.data.phone, client: automatic ?? account } : undefined : local
   return { user, access, prompt }
 }

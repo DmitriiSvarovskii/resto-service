@@ -1,3 +1,4 @@
+import { currentLanguage, tr, type Key } from '../../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Map as LeafletMap } from 'leaflet'
 import { LocateFixed } from 'lucide-react'
@@ -21,7 +22,7 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
     ? { lat: Number(place.latitude), lng: Number(place.longitude) } : undefined))
   const [failed, fail] = useState(false)
   const [attempt, retry] = useState(0)
-  const [geo, inform] = useState('')
+  const [geo, inform] = useState<Key | ''>('')
   const [locating, setLocating] = useState(false)
   const [settings, offerSettings] = useState(false)
   const [ready, loaded] = useState(false)
@@ -51,7 +52,7 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
       view.attributionControl.setPrefix('Leaflet')
       view.setView(center ?? [0, 0], center ? 15 : 2)
       const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
+        attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
         referrerPolicy: 'strict-origin-when-cross-origin', noWrap: true, maxZoom: 19,
       })
       tiles.on('tileload', () => fail(false))
@@ -61,7 +62,7 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
       })
       tiles.addTo(view)
       const pin = L.marker([0, 0], {
-        draggable: true, title: 'Точка доставки',
+        draggable: true, title: tr('map.pin'), alt: tr('map.pin'),
         icon: L.divIcon({ className: 'delivery-pin', iconSize: [28, 28], iconAnchor: [14, 31] }),
       })
       marker.current = value => {
@@ -92,13 +93,29 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
     if (ready && point) marker.current(point)
   }, [ready, point])
 
+  const language = currentLanguage()
+  useEffect(() => {
+    if (!ready) return
+    const credit = node.current?.querySelector('.leaflet-control-attribution a[href*="openstreetmap.org/copyright"]')
+    if (credit) credit.textContent = tr('map.attribution')
+    for (const [selector, label] of [
+      ['.leaflet-control-zoom-in', tr('map.in')],
+      ['.leaflet-control-zoom-out', tr('map.out')],
+      ['.delivery-pin', tr('map.pin')],
+    ]) {
+      const element = node.current?.querySelector(selector)
+      element?.setAttribute('title', label)
+      element?.setAttribute('aria-label', label)
+    }
+  }, [language, ready, point])
+
   async function locate() {
     if (locationRequest.current || !ready || !map.current) return
     const request = new AbortController()
     locationRequest.current = request
     setLocating(true)
     offerSettings(false)
-    inform('Определяем местоположение…')
+    inform('map.locating')
     const result = await requestLocation(request.signal)
     if (request.signal.aborted || locationRequest.current !== request || !map.current) return
     locationRequest.current = null
@@ -107,25 +124,25 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
       case 'success':
         map.current.setView(result.point, 16)
         pick(result.point)
-        inform('Место найдено. Проверьте точку на карте.')
+        inform('map.found')
         break
       case 'denied':
         offerSettings(result.settings)
         inform(result.settings
-          ? 'Нет доступа. Разрешите геолокацию в Telegram или выберите точку вручную.'
-          : 'Нет разрешения на геолокацию. Выберите точку вручную.')
+          ? 'map.denied'
+          : 'map.permission')
         break
       case 'unavailable':
-        inform('Геолокация отключена или недоступна. Выберите точку вручную.')
+        inform('map.unavailable')
         break
       case 'timeout':
-        inform('Время ожидания истекло. Повторите запрос или выберите точку вручную.')
+        inform('map.timeout')
         break
       case 'invalid':
-        inform('Получены неверные координаты. Выберите точку вручную.')
+        inform('map.invalid')
         break
       case 'error':
-        inform('Не удалось определить место. Повторите запрос или выберите точку вручную.')
+        inform('map.error')
         break
       case 'cancelled':
         inform('')
@@ -134,26 +151,26 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
 
   function openSettings() {
     inform(openLocationSettings()
-      ? 'После разрешения доступа нажмите «Моё местоположение».'
-      : 'Не удалось открыть настройки. Выберите точку вручную.')
+      ? 'map.allowed'
+      : 'map.settingsError')
   }
 
-  return <BottomSheet title="Укажите точку доставки" close={close} footer={<div className="map-actions">
+  return <BottomSheet title={tr('map.choose')} close={close} footer={<div className="map-actions">
     {failed && <button onClick={() => {
       stopLocating()
       loaded(false)
       fail(false)
       retry(n => n + 1)
-    }}>Карта недоступна · Повторить</button>}
-    {geo && <p role="status">{geo}</p>}
-    {settings && <button onClick={openSettings}>Настройки геолокации Telegram</button>}
+    }}>{tr('map.retry')}</button>}
+    {geo && <p role="status">{tr(geo)}</p>}
+    {settings && <button onClick={openSettings}>{tr('map.settings')}</button>}
     <button disabled={!ready || locating || failed} onClick={locate}>
-      <LocateFixed size={18} /> Моё местоположение
+      <LocateFixed size={18} /> {tr('map.location')}
     </button>
     <Button disabled={!ready || !point || failed} onClick={() => point && save({ lat: +point.lat.toFixed(6), lng: +point.lng.toFixed(6) })}>
-      Подтвердить адрес
+      {tr('map.confirm')}
     </Button>
   </div>}>
-    <div ref={node} className="delivery-map" aria-label="Выберите точку нажатием на карту" />
+    <div ref={node} className="delivery-map" aria-label={tr('map.tap')} />
   </BottomSheet>
 }

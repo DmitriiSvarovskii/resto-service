@@ -1,3 +1,4 @@
+import { currentLanguage, tr, type Language } from '../../i18n'
 import { createContext, useContext, useMemo, useState } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Account } from '../auth/Access'
@@ -13,23 +14,23 @@ type Change =
   | { remove: string }
   | { clear: true }
 
-function options(id?: string, client?: Account['client']) {
+function options(id?: string, client?: Account['client'], language = currentLanguage()) {
   return {
-    queryKey: ['cart', id],
-    queryFn: ({ signal }: { signal: AbortSignal }) => client!.authorized<Cart>('get', '/cart', undefined, signal),
+    queryKey: ['cart', id, language], gcTime: 0,
+    queryFn: ({ signal }: { signal: AbortSignal }) => client!.authorized<Cart>('get', '/cart', undefined, signal, undefined, language),
     staleTime: 0, retry: false, networkMode: 'always' as const,
   }
 }
 
-export function writer(cache: QueryClient, id: string, client: Account['client'], notify: (text: string) => void) {
-  const query = options(id, client)
-  const { queryKey } = query
+export function writer(cache: QueryClient, id: string, client: Account['client'], notify: (text: string, reason?: unknown) => void) {
+  let confirmed: Cart | undefined
   const path = '/cart/items'
-  const send = client.authorized<Cart>
   let tail = Promise.resolve()
   let generation = 0
 
-  function apply(change: Change, cart: Cart) {
+  function apply(change: Change, cart: Cart, language: Language) {
+    const send = (method: 'delete' | 'patch' | 'post', url: string, body?: object) =>
+      client.authorized<Cart>(method, url, body, undefined, undefined, language)
     if ('clear' in change) return send('delete', '/cart')
     if ('remove' in change) return send('delete', path + '/' + change.remove)
     if ('edit' in change) return send('patch', path + '/' + change.edit, {
@@ -54,26 +55,39 @@ export function writer(cache: QueryClient, id: string, client: Account['client']
 
   return (change: Change) => {
     const ticket = generation
+    const language = currentLanguage()
+    const { queryKey } = options(id, client, language)
+    const snapshot = cache.getQueryData<Cart>(queryKey)
     const job = tail.then(async () => {
       if (ticket !== generation) return false
       await cache.cancelQueries({ queryKey })
-      const cart = cache.getQueryData<Cart>(queryKey)
+      const latest = cache.getQueryData<Cart>(queryKey) ?? snapshot
+      const cart = confirmed && latest && confirmed.version > latest.version ? confirmed : latest
       if (!cart || cache.getQueryState(queryKey)?.status === 'error') return false
       notify('')
       try {
-        const updated = await apply(change, cart)
+        const updated = await apply(change, cart, language)
+        if (updated === cart) return true
+        confirmed = updated
         await cache.cancelQueries({ queryKey })
-        cache.setQueryData<Cart>(queryKey, old => old && old.version > updated.version ? old : updated)
+        if (language === currentLanguage()) {
+          cache.setQueryData<Cart>(queryKey, old => old && old.version > updated.version ? old : updated)
+        } else {
+          await cache.cancelQueries({ queryKey: ['cart', id] })
+          await cache.invalidateQueries({ queryKey: ['cart', id] })
+        }
         return true
       } catch (error) {
         generation++
-        notify(failure(error))
-        await cache.cancelQueries({ queryKey })
-        await cache.prefetchQuery(query)
+        notify(failure(error), error)
+        await cache.cancelQueries({ queryKey: ['cart', id] })
+        await cache.invalidateQueries({ queryKey: ['cart', id] })
         return false
       }
     })
-    tail = job.then(() => undefined)
+    // Only taps in this burst need a shared baseline across locale changes.
+    const end: Promise<void> = job.then(() => { if (tail === end) confirmed = undefined })
+    tail = end
     return job
   }
 }
@@ -81,19 +95,19 @@ export function writer(cache: QueryClient, id: string, client: Account['client']
 export function useCart(user: Account | undefined, prompt: string) {
   const cache = useQueryClient()
   const [pending, count] = useState(0)
-  const [notice, setNotice] = useState<{ owner?: string; text: string }>()
-  const message = notice?.owner === user?.id ? notice?.text ?? '' : ''
+  const [notice, setNotice] = useState<{ owner?: string; text: string; reason?: unknown }>()
+  const message = notice?.owner === user?.id ? notice?.reason !== undefined ? failure(notice.reason) : notice?.text ?? '' : ''
   const [panel, open] = useState<Panel>()
   const id = user?.id
   const client = user?.client
-  const notify = useMemo(() => (text: string) => setNotice({ owner: id, text }), [id])
+  const notify = useMemo(() => (text: string, reason?: unknown) => setNotice({ owner: id, text, reason }), [id])
   const run = useMemo(() => id && client ? writer(cache, id, client, notify) : undefined, [cache, id, client, notify])
   const result = useQuery({ ...options(id, client), enabled: !!client, refetchOnWindowFocus: !pending, refetchOnReconnect: !pending })
   const expired = result.error instanceof RequestError && [401, 403].includes(result.error.status)
-  const status = !client ? 'Для корзины нужен вход. ' + prompt
-    : expired ? 'Войдите заново. ' + prompt
-    : result.error ? 'Не удалось обновить корзину. Проверьте сеть.'
-    : !result.data ? 'Загружаем корзину…' : ''
+  const status = !client ? tr('cart.login', { prompt })
+    : expired ? tr('cart.expired', { prompt })
+    : result.error ? tr('cart.failed')
+    : !result.data ? tr('cart.loading') : ''
   async function write(change: Change) {
     if (!run || status) {
       if (!client) notify(status)

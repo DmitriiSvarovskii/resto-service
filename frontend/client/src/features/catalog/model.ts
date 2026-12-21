@@ -1,3 +1,4 @@
+import { tr, locale } from '../../i18n'
 export interface Product {
   id: string
   category_id: string
@@ -66,7 +67,7 @@ export function sections(menu: Menu): Section[] {
 }
 
 export function rubles(value: string | bigint) {
-  return BigInt(value).toLocaleString('ru-RU') + ' ₽'
+  return new Intl.NumberFormat(locale(), { style: 'currency', currency: 'RUB', maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(BigInt(value))
 }
 
 export function offer(product: Product) {
@@ -81,5 +82,5 @@ export function offer(product: Product) {
     options.sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
     for (const extra of options.slice(0, min)) price += extra
   }
-  return product.is_available ? (price > BigInt(product.price) ? 'от ' : '') + rubles(price) : null
+  return product.is_available ? (price > BigInt(product.price) ? tr('menu.from', { price: rubles(price) }) : rubles(price)) : null
 }

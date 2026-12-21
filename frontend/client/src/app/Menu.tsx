@@ -1,3 +1,5 @@
+import { currentLanguage, tr } from '../i18n'
+import { LanguageSwitch, LanguageContext, useLanguage } from '../i18n/Language'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { read } from '../api/client'
@@ -17,20 +19,25 @@ import { Catalog } from '../features/catalog/Catalog'
 import { sections, type Menu } from '../features/catalog/model'
 
 export function MenuPage() {
+  const { access, user, prompt } = useAccess()
+  const preference = useLanguage(user)
+  const language = currentLanguage()
   const place = useQuery({
-    queryKey: ['restaurant'], queryFn: ({ signal }) => read<Restaurant>('/restaurant', signal),
+    queryKey: ['restaurant', language], gcTime: 0, queryFn: ({ signal }) => read<Restaurant>('/restaurant', signal, language),
   })
   const menu = useQuery({
-    queryKey: ['menu'], queryFn: ({ signal }) => read<Menu>('/menu', signal),
+    queryKey: ['menu', language], gcTime: 0, queryFn: ({ signal }) => read<Menu>('/menu', signal, language),
   })
-  const { access, user, prompt } = useAccess()
   const cart = useCart(user, prompt)
   const { panel, open, refresh } = cart
   const close = useCallback(() => open(current => current === panel ? undefined : current), [open, panel])
   const [choice, choose] = useState<Mode>()
   const settings = place.data?.settings
   const options = settings ? modes(settings) : []
-  const mode = choice ?? options[0]
+  // Keep the current form mounted while translated restaurant data loads.
+  const [previousMode, rememberMode] = useState<Mode>()
+  const mode = choice ?? options[0] ?? previousMode
+  useEffect(() => { if (mode) rememberMode(mode) }, [mode])
   const delivery = mode === 'DELIVERY' && options.includes(mode) ? settings : undefined
   const products = useMemo(() => new Map(menu.data
     ? sections(menu.data).flatMap(row => row.products.map(p => [p.id, p] as const)) : []), [menu.data])
@@ -59,22 +66,21 @@ export function MenuPage() {
     if (basket && !panel) return backButton(back)
   }, [basket, panel, back])
   useEffect(() => { open(undefined) }, [location.key, open])
-  return <CartContext.Provider value={cart}>
+  return <LanguageContext.Provider value={preference}><CartContext.Provider value={cart}>
     <div className="store" hidden={basket || ordering || !!success || !!orders}>
       <main>
         {access}
-        {place.data && <RestaurantHeader orders={goOrders} data={place.data} choice={choice} choose={choose} />}
-        {place.isPending && <div className="restaurant placeholder" aria-label="Загружаем ресторан" />}
-        {!place.data && <div className="menu-heading pad"><button onClick={goOrders}>Заказы</button></div>}
-        {place.error && <Notice retry={() => place.refetch()}>Не удалось обновить информацию о ресторане.</Notice>}
-        {menu.error && <Notice retry={() => menu.refetch()}>Меню временно недоступно.</Notice>}
+        <RestaurantHeader orders={goOrders} data={place.data} choice={choice} choose={choose} />
+        {place.isPending && <div role="status" className="pad hint">{tr('menu.restaurant')}</div>}
+        {place.error && <Notice retry={() => place.refetch()}>{tr('menu.infoError')}</Notice>}
+        {menu.error && <Notice retry={() => menu.refetch()}>{tr('menu.error')}</Notice>}
         {menu.isPending && <LoadingSkeleton />}
-        {menu.data && <Catalog menu={menu.data} />}
+        <Catalog menu={menu.data} />
       </main>
       <Feedback />
       <CartBar delivery={delivery} go={() => navigate('/cart' + location.search, { state: { fromMenu: true } })} />
     </div>
-    {ordering && !user && <main><Notice>{prompt}</Notice><Button onClick={home}>В меню</Button></main>}
+    {ordering && !user && <main><LanguageSwitch /><Notice>{prompt}</Notice><Button onClick={home}>{tr('common.menu')}</Button></main>}
     {user && <Checkout key={user.id} user={user} active={ordering} mode={mode} choose={choose}
       place={place.data} lock={lock} back={returnToCart} done={result => {
         record({ ...result, owner: user.id })
@@ -88,5 +94,5 @@ export function MenuPage() {
     {panel && ('product' in panel
       ? <ProductSheet key={panel.product} id={panel.product} edit={panel.edit} close={close} />
       : <CartDialog close={close} />)}
-  </CartContext.Provider>
+  </CartContext.Provider></LanguageContext.Provider>
 }

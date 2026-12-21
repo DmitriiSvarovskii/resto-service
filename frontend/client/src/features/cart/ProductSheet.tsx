@@ -1,3 +1,4 @@
+import { currentLanguage, tr, num } from '../../i18n'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { read, RequestError } from '../../api/client'
@@ -12,15 +13,15 @@ function Options({ group, ids, update }: { group: Group; ids: string[]; update: 
   const { min_selections: min, max_selections: max, modifiers } = group
   const single = max === 1
   const count = modifiers.filter(m => ids.includes(m.id)).length
-  const hint = !min ? single ? 'По желанию' : 'По желанию · до ' + max
-    : single ? 'Выберите 1 вариант' : 'Выберите от ' + min + ' до ' + max
+  const hint = !min ? single ? tr('common.optional') : tr('dish.upTo', { max: num(max) })
+    : single ? tr('dish.one') : tr('dish.range', { min: num(min), max: num(max) })
   if (!min && !modifiers.length) return null
   return <fieldset>
     <legend>{group.name}</legend>
     <p className={count < min ? 'warning' : 'hint'}>{hint}</p>
     {single && !min && <label>
       <input type="radio" name={group.id} checked={!count} onChange={() => update(select(group, ids, ''))} />
-      Без добавки
+      {tr('dish.none')}
     </label>}
     {modifiers.map(m => {
       const checked = ids.includes(m.id)
@@ -29,7 +30,7 @@ function Options({ group, ids, update }: { group: Group; ids: string[]; update: 
           disabled={!m.is_available || (!checked && select(group, ids, m.id) === ids)}
           onChange={() => update(select(group, ids, m.id))} />
         {m.name}
-        {!m.is_available ? <small>Недоступно</small>
+        {!m.is_available ? <small>{tr('dish.unavailable')}</small>
           : BigInt(m.price_delta) > 0n && <small>+{rubles(m.price_delta)}</small>}
       </label>
     })}
@@ -38,16 +39,29 @@ function Options({ group, ids, update }: { group: Group; ids: string[]; update: 
 
 interface Props { edit?: Line; close: () => void }
 
-function Dish({ product, edit, close }: Props & { product: Product }) {
-  const cart = useBasket()
-  const available = product.modifier_groups.flatMap(g => g.modifiers.filter(m => m.is_available).map(m => m.id))
-  const original = edit?.selected_modifiers.map(m => m.id) ?? []
-  const [ids, update] = useState(() => original.filter(id => available.includes(id)))
+export function ProductSheet({ id, edit, close }: Props & { id: string }) {
+  const language = currentLanguage()
+  const [picked, update] = useState<string[]>()
   const [quantity, set] = useState(edit?.quantity ?? 1)
   const [saving, wait] = useState(false)
+  const cart = useBasket()
+  const result = useQuery({
+    queryKey: ['product', id, language], queryFn: ({ signal }) => read<Product>('/products/' + id, signal, language),
+    staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  })
+  const missing = result.error instanceof RequestError && result.error.status === 404
+  if (!result.data || result.error) return <BottomSheet title={tr('dish.title')} close={close}>
+    <Notice retry={result.error && !missing ? () => result.refetch() : undefined}>
+      {missing ? tr('dish.gone') : result.error ? tr('dish.failed') : tr('dish.loading')}
+    </Notice>
+  </BottomSheet>
+  const product = result.data
+  const available = product.modifier_groups.flatMap(g => g.modifiers.filter(m => m.is_available).map(m => m.id))
+  const original = edit?.selected_modifiers.map(m => m.id) ?? []
+  const ids = picked ?? original.filter(id => available.includes(id))
   const { valid, total } = preview(product, ids, quantity)
   const impossible = !offer(product)
-  const stale = edit && !cart.data?.items.some(row => row.id === edit.id && row.quantity === edit.quantity)
+  const stale = edit && cart.data && !cart.data.items.some(row => row.id === edit.id && row.quantity === edit.quantity)
   async function submit() {
     wait(true)
     const success = await cart.write(edit ? { edit: edit.id, quantity, ids } : { add: product.id, quantity, ids })
@@ -60,35 +74,22 @@ function Dish({ product, edit, close }: Props & { product: Product }) {
     <div className="split">
       <Stepper value={quantity} fixed change={delta => set(n => Math.max(1, Math.min(1000, n + delta)))} />
       <Button disabled={!valid || !!cart.pending || !!cart.status || stale || saving} onClick={submit}>
-        {saving ? 'Сохраняем…' : edit ? 'Сохранить' : 'Добавить'}
+        {saving ? tr('common.saving') : edit ? tr('common.save') : tr('dish.add')}
       </Button>
     </div>
   </div>}>
     <div className="photo hero"><ProductImage product={product} eager /></div>
     <div className="description">
       <h2>{product.name}</h2>
-      {product.weight != null && <small>{product.weight} г</small>}
+      {product.weight != null && <small>{tr('menu.weight', { weight: num(product.weight) })}</small>}
       {product.description && <p>{product.description}</p>}
-      {impossible && <p className="warning">Блюдо или обязательные варианты сейчас недоступны.</p>}
-      {stale && <p className="warning">Позиция изменилась. Откройте её заново.</p>}
+      {impossible && <p className="warning">{tr('dish.missing')}</p>}
+      {stale && <p className="warning">{tr('dish.stale')}</p>}
       {original.some(id => !available.includes(id)) &&
-        <p className="warning">Недоступные добавки сняты с выбора. Проверьте состав перед сохранением.</p>}
-      {ids.length >= 256 && <p className="warning">Выбрано максимально возможное число добавок.</p>}
+        <p className="warning">{tr('dish.removed')}</p>}
+      {ids.length >= 256 && <p className="warning">{tr('dish.limit')}</p>}
     </div>
     {product.modifier_groups.map(group => <Options key={group.id} group={group} ids={ids} update={update} />)}
   </BottomSheet>
 }
 
-export function ProductSheet({ id, edit, close }: Props & { id: string }) {
-  const result = useQuery({
-    queryKey: ['product', id], queryFn: ({ signal }) => read<Product>('/products/' + id, signal),
-    staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
-  })
-  const missing = result.error instanceof RequestError && result.error.status === 404
-  if (!result.data || result.error) return <BottomSheet title="Блюдо" close={close}>
-    <Notice retry={result.error && !missing ? () => result.refetch() : undefined}>
-      {missing ? 'Блюдо больше недоступно.' : result.error ? 'Не удалось загрузить блюдо.' : 'Загружаем блюдо…'}
-    </Notice>
-  </BottomSheet>
-  return <Dish product={result.data} edit={edit} close={close} />
-}

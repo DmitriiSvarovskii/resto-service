@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { tr, num } from '../../i18n'
+import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, List, Plus } from 'lucide-react'
 import { BottomSheet, IconButton, Notice } from '../../components/ui'
 import { offer, rubles, sections, type Menu, type Product, type Section } from './model'
@@ -18,11 +19,11 @@ function ProductCard({ product, eager }: { product: Product; eager: boolean }) {
     <div className="photo">
       <ProductImage key={product.image_url} product={product} eager={eager} />
       {simple && lines[0] ? <LineStepper line={lines[0]} /> : <>
-        {!!lines.length && <button className="variants" aria-label={'В корзине · ' + product.name}
+        {!!lines.length && <button className="variants" aria-label={tr('menu.inCart', { name: product.name })}
           onClick={() => cart.open({ variants: product.id })}>
-          {lines.reduce((sum, row) => sum + row.quantity, 0)}
+          {num(lines.reduce((sum, row) => sum + row.quantity, 0))}
         </button>}
-        {price && <IconButton label={'Добавить · ' + product.name} className="add"
+        {price && <IconButton label={tr('menu.add', { name: product.name })} className="add"
           onClick={simple ? () => cart.write({ add: product.id, quantity: 1, ids: [] }) : details}>
           <Plus size={22} />
         </IconButton>}
@@ -30,8 +31,8 @@ function ProductCard({ product, eager }: { product: Product; eager: boolean }) {
     </div>
     <div className="price">{price ?? rubles(product.price)}</div>
     <p>{product.name}</p>
-    {product.weight != null && <small>{product.weight} г</small>}
-    {!price && <small>Сейчас недоступно</small>}
+    {product.weight != null && <small>{tr('menu.weight', { weight: num(product.weight) })}</small>}
+    {!price && <small>{tr('menu.notNow')}</small>}
   </article>
 }
 
@@ -44,7 +45,7 @@ function Outline({ rows, select }: { rows: Section[]; select: (id: string) => vo
       hiddenBelow = collapsed.has(row.id) ? row.depth : Infinity
       return <li key={row.id} style={{ paddingLeft: Math.min(4, row.depth) * 12 }}>
         <button onClick={() => select(row.id)}>{row.name}</button>
-        {rows[i + 1]?.depth > row.depth && <IconButton label={'Подкатегории · ' + row.name}
+        {rows[i + 1]?.depth > row.depth && <IconButton label={tr('menu.children', { name: row.name })}
           aria-expanded={!collapsed.has(row.id)} onClick={() => {
             const next = new Set(collapsed)
             if (next.has(row.id)) next.delete(row.id)
@@ -132,23 +133,29 @@ function CategoryNavigation({ rows }: { rows: Section[] }) {
       }
     })
   }
-  return <nav ref={nav} aria-label="Категории">
+  return <nav ref={nav} aria-label={tr('menu.categories')}>
     <div className="rail" ref={rail}>
       {roots.map(row => <button key={row.id} aria-current={row.id === active}
         onClick={() => select(row.id)}><span>{row.name}</span></button>)}
     </div>
-    <IconButton label="Оглавление меню" onClick={() => show(true)}><List /></IconButton>
-    {open && <BottomSheet title="Меню" close={close}><Outline rows={rows} select={select} /></BottomSheet>}
+    <IconButton label={tr('menu.outline')} onClick={() => show(true)}><List /></IconButton>
+    {open && <BottomSheet title={tr('menu.title')} close={close}><Outline rows={rows} select={select} /></BottomSheet>}
   </nav>
 }
 
-export function Catalog({ menu }: { menu: Menu }) {
-  const rows = useMemo(() => sections(menu), [menu])
-  if (!rows.length) return <Notice>Сейчас нет доступных блюд.</Notice>
+export function Catalog({ menu }: { menu?: Menu }) {
+  const fresh = useMemo(() => menu && sections(menu), [menu])
+  // Retain navigation and the open outline, never labels from the previous language.
+  const [outline, remember] = useState<Section[]>([])
+  useLayoutEffect(() => {
+    if (fresh) remember(fresh.map(row => ({ ...row, name: '…', products: [] })))
+  }, [fresh])
+  const rows = fresh ?? outline
+  if (!rows.length) return menu ? <Notice>{tr('menu.empty')}</Notice> : null
   const available = rows.some(row => row.products.some(product => offer(product) !== null))
   return <div className="catalog">
     <CategoryNavigation rows={rows} />
-    {!available && <Notice>Сейчас нет доступных блюд.</Notice>}
+    {menu && !available && <Notice>{tr('menu.empty')}</Notice>}
     {rows.map((row, index) => <section key={row.id} id={row.id} className="pad">
       {row.depth ? <h3>{row.name}</h3> : <h2>{row.name}</h2>}
       {!!row.products.length && <div className="products grid grid-cols-2">

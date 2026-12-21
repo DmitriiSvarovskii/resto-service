@@ -11,6 +11,7 @@ interface LocationManager {
 }
 interface WebApp {
   initData: string
+  initDataUnsafe?: { user?: { language_code?: string } }
   LocationManager?: LocationManager
   ready(): void
   expand(): void

@@ -1,3 +1,4 @@
+import { Coverage } from '@/features/content/Translations'
 import { tr, num } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { get } from '@/features/auth/session'
@@ -29,7 +30,7 @@ export function useGroups() {
 export function Summary({ group, options }: { group: Group; options: Modifier[] }) {
   const count = options.filter(item => item.is_active && item.is_available).length
   return <div className="group-summary">
-    <b>{group.name}</b>
+    <b>{group.name}</b><Coverage item={group} />
     <p>{limits(group.min_selections, group.max_selections)} {tr('modifiers.optionsLabel')} {num(options.length)}</p>
     <p>{tr('modifiers.min')} {num(group.min_selections)} {tr('modifiers.max')} {num(group.max_selections)} · {group.is_active ? tr('catalog.active') : tr('catalog.inactive')} {tr('modifiers.sortOrder')} {num(group.sort_order)}</p>
     {group.is_active && count < group.min_selections &&

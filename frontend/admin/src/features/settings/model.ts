@@ -1,3 +1,5 @@
+import { changed } from '@/features/content/conflict'
+import type { Translations } from '@/features/content/model'
 import { tr, msg } from '@/i18n'
 import { duration } from '@/i18n/format'
 import { ApiError } from '@/api/http'
@@ -18,6 +20,7 @@ export interface Settings {
 export interface Restaurant {
   timezone: string
   id: string
+  translations?: Translations
   name: string
   description: string | null
   address: string | null
@@ -103,7 +106,7 @@ export type Update = { block: Block | 'flags'; body: Body; before: Body }
 
 export function checkConflict(update: Update, latest: Restaurant) {
   const source: Body = update.block === 'info' ? { ...latest } : { ...latest.settings }
-  if (Object.keys(update.body).some(key => source[key] !== update.before[key])) {
+  if (changed(update.before, source, update.body)) {
     throw new ApiError(409, 'SETTINGS_CHANGED')
   }
 }

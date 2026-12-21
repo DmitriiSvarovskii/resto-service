@@ -1,3 +1,4 @@
+import { Coverage } from '@/features/content/Translations'
 import { tr, num } from '@/i18n'
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, Pencil, Plus } from 'lucide-react'
@@ -29,7 +30,7 @@ export function Categories() {
             {branch ? <button className="icon" aria-expanded={!collapsed.has(row.id)}
               aria-label={tr('catalog.subcategories', { value: row.name })} onClick={() => toggle(row.id)}>
               {collapsed.has(row.id) ? <ChevronRight /> : <ChevronDown />}</button> : <span className="twig" />}
-            <div><b>{row.name}</b>
+            <div><b>{row.name}</b><Coverage item={row} />
               <p>{row.parent_id ? tr('catalog.depth', { level: num(depth + 1), parent: names.get(row.parent_id) ?? '—' }) : tr('catalog.topLevelCategory')}</p>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import type { Translations } from '@/features/content/model'
 import { tr, num } from '@/i18n'
 import type { QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -6,6 +7,7 @@ import { rubles } from '@/utils'
 
 interface Entry {
   id: string
+  translations?: Translations
   name: string
   is_active: boolean
   sort_order: number

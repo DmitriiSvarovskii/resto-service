@@ -1,3 +1,4 @@
+import { Coverage } from '@/features/content/Translations'
 import { tr, msg, num } from '@/i18n'
 import { grams } from '@/i18n/format'
 import { ApiError } from '@/api/http'
@@ -102,7 +103,7 @@ export function Products() {
           !data.items.length ? <State text={tr('catalog.noDishesFound')} /> :
           data.items.map(item => <article key={item.id} className="product-row">
             <div className="dish"><Photo key={item.image_url} url={item.image_url} />
-              <div><b>{item.name}</b><p>{names.get(item.category_id)}{item.weight && ' · ' + grams(item.weight)}</p></div>
+              <div><b>{item.name}</b><Coverage item={item} /><p>{names.get(item.category_id)}{item.weight && ' · ' + grams(item.weight)}</p></div>
             </div>
             <div><b>{rubles(item.price)}</b><p>{tr('catalog.sortOrder')} {num(item.sort_order)}</p></div>
             <span className={'badge ' + (item.is_active ? 'success' : 'warning')}>{item.is_active ? tr('catalog.activeDish') : tr('catalog.inactiveLabel')}</span>

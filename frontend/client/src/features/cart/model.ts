@@ -1,3 +1,4 @@
+import { tr } from '../../i18n'
 import type { Product } from '../catalog/model'
 import { RequestError } from '../../api/client'
 
@@ -55,39 +56,43 @@ export function remaining(subtotal: string, minimum?: string) {
   return gap > 0n ? gap : 0n
 }
 
-const messages: Record<string, string> = {
-  CART_CHANGED: 'Состав корзины изменился.',
-  CART_PRICE_CHANGED: 'Стоимость заказа изменилась.',
-  CART_EMPTY: 'Корзина пуста.',
-  DELIVERY_NOT_AVAILABLE: 'Доставка сейчас недоступна.',
-  DINE_IN_NOT_AVAILABLE: 'Заказ в заведении сейчас недоступен.',
-  MINIMUM_ORDER_AMOUNT_NOT_REACHED: 'Не достигнута минимальная сумма доставки.',
-  IDEMPOTENCY_CONFLICT: 'Эта попытка уже использована. Уточните заказ у ресторана.',
-  CART_ITEMS_LIMIT: 'Достигнут лимит позиций. Удалите одно из блюд.',
-  CART_UNITS_LIMIT: 'Достигнут лимит количества. Уменьшите заказ.',
-  CART_INVALID_ITEMS: 'Исправьте или удалите недоступные позиции.',
-  CART_ITEM_NOT_FOUND: 'Позиция уже удалена.',
-  PRODUCT_INACTIVE: 'Блюдо снято с продажи.',
-  CATEGORY_INACTIVE: 'Раздел меню недоступен.',
-  PRODUCT_NOT_FOUND: 'Блюдо больше недоступно.',
-  PRODUCT_NOT_AVAILABLE: 'Блюдо временно недоступно.',
-  MODIFIER_NOT_AVAILABLE: 'Выбранная добавка недоступна.',
-  INVALID_MODIFIERS: 'Выберите добавки заново.',
-  RESTAURANT_INACTIVE: 'Заведение недоступно.',
-  RESTAURANT_NOT_ACCEPTING_ORDERS: 'Приём заказов приостановлен.',
-  NO_FULFILLMENT_METHOD: 'Нет доступных способов получения.',
+const messages = {
+  CART_CHANGED: 'errors.CART_CHANGED',
+  CART_PRICE_CHANGED: 'errors.CART_PRICE_CHANGED',
+  CART_EMPTY: 'errors.CART_EMPTY',
+  DELIVERY_NOT_AVAILABLE: 'errors.DELIVERY_NOT_AVAILABLE',
+  DINE_IN_NOT_AVAILABLE: 'errors.DINE_IN_NOT_AVAILABLE',
+  MINIMUM_ORDER_AMOUNT_NOT_REACHED: 'errors.MINIMUM_ORDER_AMOUNT_NOT_REACHED',
+  IDEMPOTENCY_CONFLICT: 'errors.IDEMPOTENCY_CONFLICT',
+  CART_ITEMS_LIMIT: 'errors.CART_ITEMS_LIMIT',
+  CART_UNITS_LIMIT: 'errors.CART_UNITS_LIMIT',
+  CART_INVALID_ITEMS: 'errors.CART_INVALID_ITEMS',
+  CART_ITEM_NOT_FOUND: 'errors.CART_ITEM_NOT_FOUND',
+  PRODUCT_INACTIVE: 'errors.PRODUCT_INACTIVE',
+  CATEGORY_INACTIVE: 'errors.CATEGORY_INACTIVE',
+  PRODUCT_NOT_FOUND: 'errors.PRODUCT_NOT_FOUND',
+  PRODUCT_NOT_AVAILABLE: 'errors.PRODUCT_NOT_AVAILABLE',
+  MODIFIER_NOT_AVAILABLE: 'errors.MODIFIER_NOT_AVAILABLE',
+  INVALID_MODIFIERS: 'errors.INVALID_MODIFIERS',
+  RESTAURANT_INACTIVE: 'errors.RESTAURANT_INACTIVE',
+  RESTAURANT_NOT_ACCEPTING_ORDERS: 'errors.RESTAURANT_NOT_ACCEPTING_ORDERS',
+  NO_FULFILLMENT_METHOD: 'errors.NO_FULFILLMENT_METHOD',
+} as const
+
+export function knownIssue(code?: string) {
+  return code && Object.hasOwn(messages, code) ? tr(messages[code as keyof typeof messages]) : undefined
 }
 
 export function issue(code: string) {
-  return messages[code] ?? 'Позиция недоступна.'
+  return knownIssue(code) ?? tr('cart.invalid')
 }
 
 export function failure(error: unknown) {
   if (error instanceof RequestError) {
     if (error.code && Object.hasOwn(messages, error.code)) return issue(error.code)
-    if ([401, 403].includes(error.status)) return 'Войдите заново.'
-    if (error.status === 422) return 'Проверьте количество и добавки.'
-    if (error.status === 409 || error.status === 404) return 'Корзина изменилась. Проверьте состав.'
+    if ([401, 403].includes(error.status)) return tr('auth.again')
+    if (error.status === 422) return tr('cart.check')
+    if (error.status === 409 || error.status === 404) return tr('cart.changed')
   }
-  return 'Нет подтверждения операции. Проверьте корзину перед повтором.'
+  return tr('cart.unknown')
 }

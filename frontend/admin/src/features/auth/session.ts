@@ -1,3 +1,4 @@
+import { changed } from '@/features/content/conflict'
 import { tr, num, type Choice } from '@/i18n'
 import { bindLanguage } from '@/i18n/preferences'
 import { QueryClient } from '@tanstack/react-query'
@@ -325,7 +326,7 @@ export function write<T>(method: 'post' | 'patch' | 'put', path: string, body: o
   async function verifyWrite() {
     if (before) {
       const latest = (await http.get<Record<string, unknown>>(path)).data
-      if (Object.keys(body).some(field => Reflect.get(before, field) !== latest[field])) {
+      if (changed(before, latest, body)) {
         throw new ApiError(409, 'EDIT_CONFLICT')
       }
     }

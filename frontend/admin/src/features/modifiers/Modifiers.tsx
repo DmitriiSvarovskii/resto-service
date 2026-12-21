@@ -1,3 +1,4 @@
+import { Coverage } from '@/features/content/Translations'
 import { tr, msg, renderMessage, num } from '@/i18n'
 import '@/features/catalog/catalog.css'
 import { ApiError } from '@/api/http'
@@ -65,7 +66,7 @@ export function Modifiers() {
             {group.description && <p>{group.description}</p>}
             <p>{tr('modifiers.changesAndSoldOutSettingsApply')}</p>
             {options.map(item => <div key={item.id} className="modifier-row">
-              <div><b>{item.name}</b><p>{item.is_active ? tr('catalog.activeDish') : tr('catalog.inactiveLabel')} {tr('modifiers.sortOrder')} {num(item.sort_order)}</p></div>
+              <div><b>{item.name}</b><Coverage item={item} /><p>{item.is_active ? tr('catalog.activeDish') : tr('catalog.inactiveLabel')} {tr('modifiers.sortOrder')} {num(item.sort_order)}</p></div>
               <b>{delta(item.price_delta)}</b>
               <div className="catalog-actions">
                 {tr('catalog.availableToOrder')}

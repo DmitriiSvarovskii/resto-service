@@ -1,12 +1,17 @@
+import { currentLanguage, tr, type Language } from '../i18n'
 import axios from 'axios'
 
 const http = axios.create({ baseURL: '/api/v1', timeout: 15000 })
+http.interceptors.request.use(config => {
+  if (!config.headers.has('Accept-Language')) config.headers.set('Accept-Language', currentLanguage())
+  return config
+})
 
 export class RequestError extends Error {
   constructor(readonly status: number, readonly code?: string) {
     super(status === 401 || status === 403 || status === 422
-      ? 'Не удалось войти. Откройте приложение заново в Telegram.'
-      : status >= 500 ? 'Сервис временно недоступен.' : 'Не удалось получить данные.')
+      ? tr('auth.failed')
+      : status >= 500 ? tr('common.unavailable') : tr('common.fetch'))
   }
 }
 
@@ -15,11 +20,11 @@ http.interceptors.response.use(response => response, (error: unknown) => {
   throw new RequestError(error.response?.status ?? 0, error.response?.data?.error?.code)
 })
 
-export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
-  return (await http.get<T>(path, { signal })).data
+export async function read<T>(path: string, signal?: AbortSignal, language = currentLanguage()): Promise<T> {
+  return (await http.get<T>(path, { signal, headers: { 'Accept-Language': language } })).data
 }
 
-export interface Profile { id: string; first_name: string; phone?: string | null; is_active: boolean }
+export interface Profile { client_language_code?: Language | null; id: string; first_name: string; phone?: string | null; is_active: boolean }
 
 export function session(source: () => string | undefined | Promise<string>) {
   let token: string | undefined
@@ -43,13 +48,13 @@ export function session(source: () => string | undefined | Promise<string>) {
     }).finally(() => { pending = undefined })
   }
   async function authorized<T>(method: 'get' | 'post' | 'patch' | 'delete', url: string,
-    data?: object, signal?: AbortSignal, key?: string): Promise<T> {
+    data?: object, signal?: AbortSignal, key?: string, language = currentLanguage()): Promise<T> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const current = token ?? await authorize()
       const version = generation
       try {
         return (await http.request<T>({ method, url, data, signal,
-          headers: { Authorization: 'Bearer ' + current, 'Idempotency-Key': key },
+          headers: { Authorization: 'Bearer ' + current, 'Idempotency-Key': key, 'Accept-Language': language },
         })).data
       } catch (error) {
         if (!(error instanceof RequestError) || error.status !== 401) throw error

@@ -460,5 +460,21 @@
   "validation.money": "Whole rubles from 0 to {{max}}",
   "validation.number": "A whole number from {{min}} to {{max}}",
   "validation.password": "Use {{min}} to 128 characters.",
-  "validation.passwordsDoNotMatch": "Passwords do not match."
+  "validation.passwordsDoNotMatch": "Passwords do not match.",
+  "content.title": "Languages",
+  "content.source": "Source language",
+  "content.original": "Original",
+  "content.unknown": "Unknown",
+  "content.main": "Default content language",
+  "content.on": "Enabled",
+  "content.off": "Disabled",
+  "content.stats": "{{filled}} of {{total}} translated · {{missing}} missing names · {{percent}}",
+  "content.hint": "English and the default language stay enabled. Disabling a language keeps its translations.",
+  "content.full": "Complete",
+  "content.partial": "Partial",
+  "content.empty": "Missing",
+  "content.tabs": "Content language",
+  "content.blank": "Leave the description intentionally blank",
+  "content.fallback": "If omitted, the fallback description is used.",
+  "content.saved": "Language settings saved"
 }

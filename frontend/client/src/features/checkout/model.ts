@@ -1,7 +1,8 @@
+import { currentLanguage, tr, num } from '../../i18n'
 import { RequestError } from '../../api/client'
 import type { Status } from '../orders/model'
 import type { Account } from '../auth/Access'
-import { issue, remaining, type Cart } from '../cart/model'
+import { issue, knownIssue, remaining, type Cart } from '../cart/model'
 import { rubles } from '../catalog/model'
 import { modes, type Mode, type Restaurant } from '../restaurant/Restaurant'
 
@@ -36,12 +37,12 @@ export function validate(draft: Draft, mode: Mode) {
   const phone = draft.phone.trim()
   const digits = phone.replace(/[- ()]/g, '')
   if (phone.length > 40 || !/^\+[0-9 ()-]+$/.test(phone) || !/^\+[1-9]\d{3,14}$/.test(digits)) {
-    errors.phone = 'Укажите телефон с + и кодом страны.'
+    errors.phone = tr('checkout.phoneError')
   }
   if (mode === 'DELIVERY') {
-    if (!draft.address.trim()) errors.address = 'Укажите улицу и дом.'
+    if (!draft.address.trim()) errors.address = tr('checkout.addressError')
     if (!draft.point || !(Math.abs(draft.point.lat) <= 90 && Math.abs(draft.point.lng) <= 180)) {
-      errors.point = 'Выберите точку доставки на карте.'
+      errors.point = tr('checkout.pointError')
     }
   }
   const fields: (keyof Omit<Draft, 'point' | 'phone'>)[] = mode === 'DELIVERY'
@@ -49,22 +50,22 @@ export function validate(draft: Draft, mode: Mode) {
   for (const field of fields) {
     const limit = field === 'table' ? 20 : 500
     const text = draft[field].trim()
-    if ([...text].length > limit) errors[field] = 'Максимум ' + limit + ' символов.'
-    if (text.includes('\0')) errors[field] = 'Удалите недопустимый символ.'
+    if ([...text].length > limit) errors[field] = tr('checkout.length', { limit: num(limit) })
+    if (text.includes('\0')) errors[field] = tr('checkout.invalid')
   }
   return errors
 }
 
 export function barrier(cart?: Cart, place?: Restaurant, mode?: Mode, minimum?: string) {
-  if (!cart?.items.length) return 'Корзина пуста.'
-  if (!place) return 'Не удалось получить условия заказа.'
-  if (!place.is_active || !place.settings.accepting_orders) return 'Приём заказов приостановлен.'
-  if (!mode || !modes(place.settings).includes(mode)) return 'Выберите доступный способ получения в меню.'
+  if (!cart?.items.length) return tr('checkout.cartEmpty')
+  if (!place) return tr('checkout.terms')
+  if (!place.is_active || !place.settings.accepting_orders) return tr('checkout.paused')
+  if (!mode || !modes(place.settings).includes(mode)) return tr('checkout.method')
   if (!cart.can_checkout || cart.items.some(row => !row.is_available)) {
-    return cart.issues.map(issue).join(' ') || 'Проверьте доступность блюд.'
+    return cart.issues.map(issue).join(' ') || tr('checkout.available')
   }
   const gap = remaining(cart.subtotal, mode === 'DELIVERY' ? minimum ?? place.settings.minimum_delivery_order_amount : undefined)
-  return gap ? 'До минимальной суммы ещё ' + rubles(gap) : ''
+  return gap ? tr('cart.gap', { amount: rubles(gap) }) : ''
 }
 
 export function consistent(cart: Cart, quote: Preview, mode: Mode) {
@@ -92,17 +93,18 @@ export function requestBody(d: Draft, q: Preview) {
 
 export function explain(error: unknown) {
   if (error instanceof RequestError) {
-    if (error.status === 401 || error.status === 403) return 'Вход истёк. Войдите заново.'
-    if (error.status === 422) return 'Проверьте номер телефона и заполненные поля.'
-    if (error.status === 409) return issue(error.code ?? '')
-    if (error.status >= 500) return 'Сервис временно недоступен.'
+    if (error.status === 401 || error.status === 403) return tr('auth.expired')
+    if (error.status === 422) return tr('checkout.details')
+    if (error.status === 409) return knownIssue(error.code) ?? tr('checkout.changed')
+    if (error.status >= 500) return tr('common.unavailable')
   }
-  return 'Проверьте подключение к сети.'
+  return tr('common.network')
 }
 
 // A key is bound to an immutable body. Only an explicit retry can resend it.
 export function orderAttempt(client: Account['client'], draft: Draft, quote: Preview, refresh: () => Promise<unknown>) {
   const key = crypto.randomUUID()
+  const language = currentLanguage()
   const body = Object.freeze(requestBody(draft, quote))
   let busy = false
   let finished = false
@@ -110,7 +112,7 @@ export function orderAttempt(client: Account['client'], draft: Draft, quote: Pre
     if (busy || finished) return
     busy = true
     try {
-      const result = await client.authorized<Receipt>('post', '/orders', body, undefined, key)
+      const result = await client.authorized<Receipt>('post', '/orders', body, undefined, key, language)
       if (!result?.id || !result.order_number || !result.status || result.total == null) throw new Error()
       finished = true
       // A failed cart read cannot turn a confirmed order into another attempt.

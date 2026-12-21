@@ -1,3 +1,5 @@
+import { tr, num } from '../../i18n'
+import { LanguageSwitch } from '../../i18n/Language'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useIsFetching, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
@@ -29,21 +31,21 @@ function OrderCard({ user, row }: { user: Account; row: Summary }) {
     observer.observe(button.current!)
     return () => observer.disconnect()
   }, [])
-  // The list endpoint has counts only. Keep just the immutable label in this cache.
+  // The list endpoint has counts only. Keep just the immutable items in this cache.
   const composition = useQuery({
     queryKey: ['order-names', user.id, row.id], enabled: visible, staleTime: Infinity,
     queryFn: async ({ signal }) => {
       const result = await user.client.authorized<Order>('get', orderPath(row.id), undefined, signal)
-      return names(result.items)
+      return result.items
     },
   })
   return <button className="order-card summary" ref={button}
     onClick={() => navigate(orderPath(row.id) + search, { state: { fromOrders: true } })}>
-    <span className="split"><strong>Заказ № {row.order_number}</strong><ChevronRight size={19} /></span>
+    <span className="split"><strong>{tr('orders.number', { number: row.order_number })}</strong><ChevronRight size={19} /></span>
     <time dateTime={row.created_at}>{date(row.created_at)}</time>
-    <span className="order-meta"><b className={row.status}>{states[row.status]}</b> · {fulfillment(row.fulfillment_type)}</span>
-    <span className="order-names">{composition.data || (composition.error ? 'Состав в карточке заказа' : 'Загружаем состав…')}</span>
-    <span className="split"><small>Блюд · {row.total_units}</small><strong>{rubles(row.total)}</strong></span>
+    <span className="order-meta"><b className={row.status}>{states[row.status] ?? tr('orders.unknown')}</b> · {fulfillment(row.fulfillment_type)}</span>
+    <span className="order-names">{composition.data ? names(composition.data) : (composition.error ? tr('orders.summary') : tr('orders.itemsLoading'))}</span>
+    <span className="split"><small>{tr('orders.units', { count: row.total_units, units: num(row.total_units) })}</small><strong>{rubles(row.total)}</strong></span>
   </button>
 }
 
@@ -58,7 +60,7 @@ function OrderList({ user, home }: { user: Account; home: () => void }) {
     refetchIntervalInBackground: false,
   })
   const { active, past } = group(list.data?.pages ?? [])
-  if (list.isPending) return <Notice>Загружаем заказы…</Notice>
+  if (list.isPending) return <Notice>{tr('orders.listLoading')}</Notice>
   if (denied(list.error)) return <Notice>{message(list.error)}</Notice>
   function section(title: string, rows: Summary[]) {
     return rows.length > 0 && <section>
@@ -71,12 +73,12 @@ function OrderList({ user, home }: { user: Account; home: () => void }) {
       {message(list.error)}
     </Notice>}
     {!list.error && !active.length && !past.length && <div className="notice">
-      У вас пока нет заказов.<br /><Button onClick={home}>Перейти в меню</Button>
+      {tr('orders.empty')}<br /><Button onClick={home}>{tr('orders.menu')}</Button>
     </div>}
-    {section('Активные заказы', active)}
-    {section('Прошлые заказы', past)}
+    {section(tr('orders.active'), active)}
+    {section(tr('orders.past'), past)}
     {list.hasNextPage && !list.isFetchNextPageError && <button className="more-orders" disabled={list.isFetching}
-      onClick={() => list.fetchNextPage()}>{list.isFetchingNextPage ? 'Загружаем…' : 'Показать ещё'}</button>}
+      onClick={() => list.fetchNextPage()}>{list.isFetchingNextPage ? tr('common.loading') : tr('orders.next')}</button>}
   </>
 }
 
@@ -97,7 +99,7 @@ export function Orders({ user, id, home, prompt }: {
   }, [detail, back])
   if (detail && user && id) return <OrderDetails key={user.id + id} user={user} id={id} back={back} />
   return <main className="orders pad">
-    <header><IconButton label="Назад" onClick={back}><ArrowLeft /></IconButton><h2>Заказы</h2></header>
-    {!user ? <Notice>{signingIn ? 'Выполняем вход…' : prompt}</Notice> : id ? <Notice>Заказ не найден.</Notice> : <OrderList user={user} home={home} />}
+    <header><IconButton label={tr('common.back')} onClick={back}><ArrowLeft /></IconButton><h2>{tr('common.orders')}</h2><LanguageSwitch /></header>
+    {!user ? <Notice>{signingIn ? tr('auth.signing') : prompt}</Notice> : id ? <Notice>{tr('orders.missing')}</Notice> : <OrderList user={user} home={home} />}
   </main>
 }

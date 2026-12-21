@@ -1,16 +1,17 @@
+import { tr, num, locale } from '../../i18n'
 import { RequestError } from '../../api/client'
 import type { Account } from '../auth/Access'
 import type { Mode } from '../restaurant/Restaurant'
 
 export const states = {
-  NEW: 'Ожидает подтверждения',
-  CONFIRMED: 'Заказ принят',
-  PREPARING: 'Готовится',
-  READY: 'Готов',
-  OUT_FOR_DELIVERY: 'Передан в доставку',
-  COMPLETED: 'Выполнен',
-  CANCELLED: 'Отменён',
-  REJECTED: 'Отклонён',
+  get NEW() { return tr('status.NEW') },
+  get CONFIRMED() { return tr('status.CONFIRMED') },
+  get PREPARING() { return tr('status.PREPARING') },
+  get READY() { return tr('status.READY') },
+  get OUT_FOR_DELIVERY() { return tr('status.OUT_FOR_DELIVERY') },
+  get COMPLETED() { return tr('status.COMPLETED') },
+  get CANCELLED() { return tr('status.CANCELLED') },
+  get REJECTED() { return tr('status.REJECTED') },
 }
 export type Status = keyof typeof states
 
@@ -51,11 +52,11 @@ export interface History {
 }
 
 export const orderPath = (id: string) => '/orders/' + encodeURIComponent(id)
-export const fulfillment = (mode: Mode) => mode === 'DELIVERY' ? 'Доставка' : 'В заведении'
-const formatter = new Intl.DateTimeFormat('ru-RU', {
+export const fulfillment = (mode: Mode) => mode === 'DELIVERY' ? tr('common.delivery') : tr('common.dine')
+const formatter = () => new Intl.DateTimeFormat(locale(), {
   day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
 })
-export const date = (value: string) => formatter.format(new Date(value))
+export const date = (value: string) => formatter().format(new Date(value))
 
 export function interval(status: Status) {
   return ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(status) ? false : 10000
@@ -86,10 +87,8 @@ export function group(pages: Page[]) {
 
 export function names(items: Item[]) {
   const count = items.length - 2
-  const noun = count % 10 === 1 && count % 100 !== 11 ? 'позиция'
-    : [2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100) ? 'позиции' : 'позиций'
-  return items.slice(0, 2).map(item => item.product_name).join(', ') +
-    (count > 0 ? ' и ещё ' + count + ' ' + noun : '')
+  const first = items.slice(0, 2).map(item => item.product_name).join(', ')
+  return count > 0 ? tr('orders.more', { items: first, count, units: num(count) }) : first
 }
 
 export type WindowInfo = Pick<Order, 'status' | 'can_cancel' | 'cancellation_deadline_at'>
@@ -100,7 +99,7 @@ export function seconds(order: WindowInfo, now: number) {
 }
 
 export function clock(value: number) {
-  return [Math.floor(value / 60), value % 60].map(n => String(n).padStart(2, '0')).join(':')
+  return [Math.floor(value / 60), value % 60].map(n => new Intl.NumberFormat(locale(), { minimumIntegerDigits: 2, useGrouping: false }).format(n)).join(':')
 }
 
 export function denied(error: unknown) {
@@ -109,14 +108,14 @@ export function denied(error: unknown) {
 
 export function message(error: unknown) {
   if (error instanceof RequestError) {
-    if (error.status === 401) return 'Срок входа истёк. Войдите заново.'
-    if (error.status === 403) return 'Нет доступа к заказам.'
-    if (error.status === 404 || error.status === 422) return 'Заказ не найден.'
-    if (error.code === 'ORDER_CANCELLATION_EXPIRED') return 'Срок отмены истёк.'
-    if (error.code === 'ORDER_CANCELLATION_NOT_ALLOWED') return 'На этом этапе отменить заказ уже нельзя.'
-    if (error.status >= 500) return 'Сервис временно недоступен.'
+    if (error.status === 401) return tr('orders.expired')
+    if (error.status === 403) return tr('orders.denied')
+    if (error.code === 'ORDER_CANCELLATION_EXPIRED') return tr('orders.late')
+    if (error.code === 'ORDER_CANCELLATION_NOT_ALLOWED') return tr('orders.notAllowed')
+    if (error.status === 404 || error.status === 422) return tr('orders.missing')
+    if (error.status >= 500) return tr('common.unavailable')
   }
-  return 'Не удалось обновить данные. Проверьте подключение.'
+  return tr('orders.error')
 }
 
 export async function cancelOrder(client: Account['client'], id: string) {
@@ -127,6 +126,6 @@ export async function cancelOrder(client: Account['client'], id: string) {
   } catch (error) {
     // Never replay the write. A timeout may mean the server already committed.
     const order = await client.authorized<Order>('get', orderPath(id))
-    return { order, notice: order.status === 'CANCELLED' ? '' : message(error) }
+    return { order, error, notice: order.status === 'CANCELLED' ? '' : message(error) }
   }
 }

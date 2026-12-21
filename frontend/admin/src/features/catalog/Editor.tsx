@@ -1,3 +1,5 @@
+import { TranslationFields, useContent } from '@/features/content/Translations'
+import { languageKey } from '@/features/content/model'
 import { tr, renderMessage } from '@/i18n'
 import { ApiError } from '@/api/http'
 import { discard, useDraft } from '@/hooks/useDraft'
@@ -51,7 +53,8 @@ export function CatalogEditor({ editor, rows, close, saved }: {
   const { register, watch, handleSubmit, setValue, setError, formState: { errors, isDirty } } =
     useForm<Values>({ defaultValues: initial(editor), resolver: zodResolver(schema(product)) })
 
-  const dirty = isDirty || !!draft
+  const content = useContent(editor.item, watch('is_active'))
+  const dirty = isDirty || content.dirty || !!draft
   const saving = busy || linkBusy
   useDraft(dirty, saving)
 
@@ -66,6 +69,7 @@ export function CatalogEditor({ editor, rows, close, saved }: {
       return
     }
     const { method, path, body } = request(editor, values)
+    content.apply(body)
     if (!Object.keys(body).length) { close(); return }
     if (!product && editor.item?.is_active && !values.is_active &&
       !window.confirm(tr('catalog.deactivateThisCategoryAllItsSubcategories'))) return
@@ -75,12 +79,13 @@ export function CatalogEditor({ editor, rows, close, saved }: {
       await invalidate(client, !product)
       saved()
     } catch (error) {
+      if (error instanceof ApiError) content.serverError(error.code)
       if (error instanceof ApiError && (error.uncertain || error.code === 'EDIT_CONFLICT' || error.status === 404)) {
         void invalidate(client, !product)
       }
       const field = error instanceof ApiError && error.code === 'CATEGORY_CYCLE' ? 'category' : 'root'
       setError(field, { message: error instanceof ApiError ? error.message : 'catalog.couldNotSaveChanges' })
-    } finally { setBusy(false) }
+    } finally { setBusy(false); void client.invalidateQueries({ queryKey: languageKey }) }
   })
 
   function issue(field: keyof Values) {
@@ -91,16 +96,20 @@ export function CatalogEditor({ editor, rows, close, saved }: {
       onCheckedChange={value => setValue(field, value, { shouldDirty: true })} /></div>
   }
   return <Modal title={title} close={dismiss}>
-    <form onSubmit={event => { event.preventDefault(); void guard(() => submit(event)) }} noValidate>
+    <form onSubmit={event => { event.preventDefault(); void guard(async () => {
+        if (!content.validate()) return
+        setValue('name', content.base.name ?? '')
+        setValue('description', content.base.description ?? '')
+        await submit(event)
+      }) }} noValidate>
       <fieldset disabled={busy} className="catalog-form">
-        <label>{tr('catalog.name')}<Input {...register('name')} />{issue('name')}</label>
+        <TranslationFields content={content} />
         <label>{product ? tr('catalog.category') : tr('catalog.parentCategory')}
           <select className="field" {...register('category')}>
             <option value="">{product ? tr('catalog.selectACategory') : tr('catalog.noParent')}</option>
             <Options rows={rows} exclude={product ? undefined : editor.item?.id} />
           </select>{issue('category')}
         </label>
-        <label>{tr('catalog.description')}<textarea className="field" {...register('description')} />{issue('description')}</label>
         {product && <div className="grid grid-cols-2 gap-3">
           <label>{tr('catalog.price')}<Input inputMode="numeric" {...register('price')} />{issue('price')}</label>
           <label>{tr('catalog.weightG')}<Input inputMode="numeric" {...register('weight')} />{issue('weight')}</label>
@@ -120,7 +129,7 @@ export function CatalogEditor({ editor, rows, close, saved }: {
         {errors.root && <div role="alert" className="notice danger">{renderMessage(errors.root.message)}</div>}
         <div className="line">
           <Button type="button" className="outline-btn" onClick={dismiss}>{tr('catalog.cancel')}</Button>
-          <Button type="submit" disabled={busy || linkBusy || !!draft}>{busy ? tr('catalog.saving') : product && editor.item ? tr('catalog.saveDish') : tr('catalog.save')}</Button>
+          <Button type="submit" disabled={!content.query.data || busy || linkBusy || !!draft}>{busy ? tr('catalog.saving') : product && editor.item ? tr('catalog.saveDish') : tr('catalog.save')}</Button>
         </div>
       </fieldset>
     </form>

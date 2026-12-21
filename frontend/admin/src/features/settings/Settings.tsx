@@ -1,3 +1,7 @@
+import { TranslationFields, useContent } from '@/features/content/Translations'
+import { Languages, type LanguageDraft } from '@/features/content/Languages'
+import { languageKey } from '@/features/content/model'
+import { useQueryClient } from '@tanstack/react-query'
 import { tr, renderMessage, type Key } from '@/i18n'
 import { useState } from 'react'
 import { useDraft } from '@/hooks/useDraft'
@@ -15,8 +19,7 @@ const cards = {
   info: {
     title: 'settings.restaurantInformation',
     help: 'settings.enterThePhoneNumberInInternational',
-    labels: { name: 'settings.restaurantName', address: 'settings.address', phone: 'settings.contactNumber',
-      description: 'catalog.description' },
+    labels: { address: 'settings.address', phone: 'settings.contactNumber' },
   },
   delivery: {
     title: 'method.DELIVERY',
@@ -36,9 +39,11 @@ const cards = {
 } as const
 type Draft = { original: Restaurant; values: Record<string, string> }
 
-function Card({ block, restaurant, draft, change }: {
+function Card({ block, restaurant, draft, change, content }: {
+  content?: ReturnType<typeof useContent>
   block: Block; restaurant: Restaurant; draft?: Draft; change: (draft?: Draft) => void
 }) {
+  const client = useQueryClient()
   const { pending, save } = useUpdateRestaurant()
   const [guard] = useState(exclusive)
   const [saving, setSaving] = useState(false)
@@ -49,16 +54,24 @@ function Card({ block, restaurant, draft, change }: {
   const before = fields(block, original)
   const values = draft?.values ?? before
 
+  function reset() {
+    content?.reset()
+    change()
+    show({})
+    notify(undefined)
+  }
   function update(edited: Record<string, string>) {
     const next = draftValues(before, values, edited)
-    change(next ? { original, values: next } : undefined)
+    change(next || content?.dirty ? { original, values: next ?? before } : undefined)
     show({})
     notify(undefined)
   }
   function submit() {
     return guard(async () => {
       if (!draft || pending) return
-      const result = forms[block].safeParse(values)
+      if (content && !content.validate()) return
+      const result = forms[block].safeParse(content ? { ...values, name: content.base.name ?? '',
+        description: content.base.description ?? '' } : values)
       if (!result.success) {
         show(Object.fromEntries(result.error.issues.map(issue => [String(issue.path[0]), issue.message])))
         return
@@ -66,14 +79,16 @@ function Card({ block, restaurant, draft, change }: {
       const base = forms[block].safeParse(before)
       const source = block === 'info' ? { ...original } : { ...original.settings }
       const body = changes(base.success ? base.data : source, result.data)
-      if (!Object.keys(body).length) { change(); return }
+      content?.apply(body)
+      if (!Object.keys(body).length) { reset(); return }
       setSaving(true)
       notify(undefined)
       try {
         await save({ block, body, before: source })
-        change()
+        reset()
         notify({ text: 'settings.changesSaved' })
       } catch (error) {
+        if (error instanceof ApiError) content?.serverError(error.code)
         if (error instanceof ApiError && error.code === 'INVALID_COORDINATES') {
           show({ latitude: error.message })
         }
@@ -81,7 +96,10 @@ function Card({ block, restaurant, draft, change }: {
         if (phone && Object.keys(body).length === 1) show({ phone: 'settings.checkThePhoneNumber' })
         notify({ error: true, text: phone ? 'settings.checkTheDetailsIncludingTheInternational' :
           error instanceof ApiError ? error.message : 'catalog.couldNotSaveChanges' })
-      } finally { setSaving(false) }
+      } finally {
+        setSaving(false)
+        if (content) void client.invalidateQueries({ queryKey: languageKey })
+      }
     })
   }
   return <section className={'panel settings-' + block}>
@@ -92,6 +110,14 @@ function Card({ block, restaurant, draft, change }: {
       <p>{tr(help)}</p>
       {block === 'cancellation' && legacyDuration(restaurant.settings.cancellation_timeout_seconds) &&
         <p className="notice warning">{legacyDuration(restaurant.settings.cancellation_timeout_seconds)}</p>}
+      {content && <fieldset disabled={saving} className="min-w-0">
+        <TranslationFields content={{ ...content, update: (key, value) => {
+          const dirty = content.update(key, value)
+          change(dirty || draftValues(before, values, {}) ? { original, values } : undefined)
+          notify(undefined)
+          return dirty
+        } }} />
+      </fieldset>}
       <div className="settings-fields">
         {Object.entries(labels).map(([key, label]) => {
           const props = {
@@ -100,9 +126,8 @@ function Card({ block, restaurant, draft, change }: {
             onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => update({ [key]: event.target.value }),
           }
           return <label key={key}>{tr(label as Key)}
-            {key === 'description' ? <textarea className="field" {...props} /> :
-              <Input inputMode={block !== 'info' ? 'numeric' : key === 'phone' ? 'tel' : 'text'}
-                {...(block === 'cancellation' ? { type: 'number', min: 0, max: 35791394, step: 1 } : {})} {...props} />}
+            <Input inputMode={block !== 'info' ? 'numeric' : key === 'phone' ? 'tel' : 'text'}
+                {...(block === 'cancellation' ? { type: 'number', min: 0, max: 35791394, step: 1 } : {})} {...props} />
             {errors[key] && <small id={key + '-error'} role="alert">{renderMessage(errors[key])}</small>}
           </label>
         })}
@@ -114,8 +139,8 @@ function Card({ block, restaurant, draft, change }: {
       <Message notice={notice} />
       <div className="line">
         <Button type="button" className="outline-btn" disabled={!draft || saving}
-          onClick={() => { change(); show({}); notify(undefined) }}>{tr('catalog.reset')}</Button>
-        <Button disabled={!draft || pending}>{saving ? tr('catalog.saving') : tr('catalog.save')}</Button>
+          onClick={reset}>{tr('catalog.reset')}</Button>
+        <Button disabled={!draft || pending || saving || (content && !content.query.data)}>{saving ? tr('catalog.saving') : tr('catalog.save')}</Button>
       </div>
     </form>
   </section>
@@ -124,15 +149,20 @@ function Card({ block, restaurant, draft, change }: {
 export function RestaurantSettings() {
   const { data, error, refetch } = useRestaurant()
   const [drafts, setDrafts] = useState<Partial<Record<Block, Draft>>>({})
-  const dirty = Object.values(drafts).some(Boolean)
-  useDraft(dirty)
+  const [languageDraft, setLanguageDraft] = useState<LanguageDraft>()
+  const [busy, pending] = useState(false)
+  const info = drafts.info?.original ?? data
+  const content = useContent(info, !!info?.is_active)
+  const dirty = Object.values(drafts).some(Boolean) || !!languageDraft
+  useDraft(dirty, busy)
 
   if (!data) return <State error={error} retry={refetch} />
-  const card = (block: Block) => <Card block={block} restaurant={data} draft={drafts[block]}
+  const card = (block: Block) => <Card content={block === 'info' ? content : undefined} block={block} restaurant={data} draft={drafts[block]}
     change={draft => setDrafts(previous => ({ ...previous, [block]: draft }))} />
   return <div className="settings-grid">
     {error && <button className="link" role="alert" onClick={() => refetch()}>{tr('settings.couldNotRefreshSettingsRetry')}</button>}
     {card('info')}
+    <Languages draft={languageDraft} change={setLanguageDraft} busy={busy} pending={pending} />
     <Controls restaurant={data} />
     {card('delivery')}
     {card('cancellation')}

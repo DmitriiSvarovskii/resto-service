@@ -1,3 +1,5 @@
+import { TranslationFields, useContent } from '@/features/content/Translations'
+import { languageKey } from '@/features/content/model'
 import { tr, renderMessage } from '@/i18n'
 import { ApiError } from '@/api/http'
 import { discard, useDraft } from '@/hooks/useDraft'
@@ -25,13 +27,16 @@ export function ModifierEditor({ editor, close, saved }: {
   const min = watch('min_selections')
   const max = watch('max_selections')
 
-  useDraft(isDirty, busy)
+  const content = useContent(editor.item, watch('is_active'), group)
+  const dirty = isDirty || content.dirty
+  useDraft(dirty, busy)
 
   function dismiss() {
-    if (!busy && discard(isDirty)) close()
+    if (!busy && discard(dirty)) close()
   }
   const submit = handleSubmit(async values => {
     const { method, path, body } = request(editor, values)
+    content.apply(body)
     if (!Object.keys(body).length) { close(); return }
     if (editor.item?.is_active && !values.is_active && !window.confirm(group
       ? tr('modifiers.hideThisGroupOnAllLinked')
@@ -42,15 +47,16 @@ export function ModifierEditor({ editor, close, saved }: {
       await refresh(client)
       saved()
     } catch (error) {
+      if (error instanceof ApiError) content.serverError(error.code)
       if (error instanceof ApiError && (error.uncertain || error.code === 'EDIT_CONFLICT' || error.status === 404)) {
         void refresh(client)
       }
       const field = error instanceof ApiError && error.code === 'INVALID_SELECTION_LIMITS' ? 'max_selections' : 'root'
       setError(field, { message: error instanceof ApiError ? error.message : 'catalog.couldNotSaveChanges' })
-    } finally { setBusy(false) }
+    } finally { setBusy(false); void client.invalidateQueries({ queryKey: languageKey }) }
   })
-  function field(key: 'name' | 'min_selections' | 'max_selections' | 'sort_order' | 'price_delta', label: string) {
-    return <label>{label}<Input inputMode={key === 'name' ? 'text' : 'numeric'} {...register(key)} />
+  function field(key: 'min_selections' | 'max_selections' | 'sort_order' | 'price_delta', label: string) {
+    return <label>{label}<Input inputMode="numeric" {...register(key)} />
       {errors[key] && <small role="alert">{renderMessage(errors[key]?.message)}</small>}</label>
   }
   function toggle(key: 'is_active' | 'is_available', label: string) {
@@ -58,14 +64,17 @@ export function ModifierEditor({ editor, close, saved }: {
       onCheckedChange={value => setValue(key, value, { shouldDirty: true })} /></div>
   }
   return <Modal title={title} close={dismiss}>
-    <form onSubmit={event => { event.preventDefault(); void guard(() => submit(event)) }} noValidate>
+    <form onSubmit={event => { event.preventDefault(); void guard(async () => {
+        if (!content.validate()) return
+        setValue('name', content.base.name ?? '')
+        setValue('description', content.base.description ?? '')
+        await submit(event)
+      }) }} noValidate>
       <fieldset className="catalog-form" disabled={busy}>
         {editor.kind === 'modifiers' && <h3>{tr('modifiers.group')} {editor.group.name}</h3>}
         {(editor.item || !group) && <p>{tr('modifiers.changesApplyToAllDishesWith')}</p>}
-        {field('name', tr('catalog.name'))}
+        <TranslationFields content={content} />
         {group ? <>
-          <label>{tr('catalog.description')}<textarea className="field" {...register('description')} />
-            {errors.description && <small role="alert">{renderMessage(errors.description.message)}</small>}</label>
           <div className="grid grid-cols-2 gap-3">
             {field('min_selections', tr('modifiers.minimum'))}{field('max_selections', tr('modifiers.maximum'))}
           </div>
@@ -78,7 +87,7 @@ export function ModifierEditor({ editor, close, saved }: {
         {!group && <p>{tr('modifiers.ifAnActiveGroupHasFewer')}</p>}
         {errors.root && <div role="alert" className="notice danger">{renderMessage(errors.root.message)}</div>}
         <div className="line"><Button className="outline-btn" type="button" onClick={dismiss}>{tr('catalog.cancel')}</Button>
-          <Button type="submit" disabled={busy}>{busy ? tr('catalog.saving') : tr('catalog.save')}</Button></div>
+          <Button type="submit" disabled={!content.query.data || busy}>{busy ? tr('catalog.saving') : tr('catalog.save')}</Button></div>
       </fieldset>
     </form>
   </Modal>

@@ -1,3 +1,5 @@
+import { tr, num, coordinate } from '../../i18n'
+import { LanguageSwitch } from '../../i18n/Language'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, MapPin } from 'lucide-react'
@@ -34,7 +36,9 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
   const [draft, set] = useState(() => blank(user.phone ?? ''))
   const [map, show] = useState(false)
   const close = useCallback(() => show(false), [])
-  const [message, notify] = useState('')
+  const [notice, notify] = useState<'checkout.changed' | 'checkout.secure' | '' | { error: unknown; review?: boolean }>('')
+  const message = typeof notice === 'string' ? notice && tr(notice)
+    : notice.review ? tr('checkout.review', { reason: explain(notice.error) }) : explain(notice.error)
   const [busy, wait] = useState(false)
   const [unknown, uncertain] = useState(false)
   const attempt = useRef<ReturnType<typeof orderAttempt> | null>(null)
@@ -65,7 +69,7 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
     if (old && old.fulfillment_type === quote.fulfillment_type &&
         (old.cart_version !== quote.cart_version || old.total !== quote.total ||
          old.delivery_fee !== quote.delivery_fee || old.can_checkout !== quote.can_checkout)) {
-      notify('Условия заказа изменились. Проверьте состав и сумму.')
+      notify('checkout.changed')
     }
     lastQuote.current = quote
   }, [active, quote, preview.isFetching, preview.error])
@@ -94,7 +98,7 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
     if (!attempt.current) {
       if (!ready || !quote) return
       if (!globalThis.crypto?.randomUUID) {
-        notify('Для оформления откройте приложение по защищённому соединению.')
+        notify('checkout.secure')
         return
       }
       attempt.current = orderAttempt(user.client, draft, quote, refresh)
@@ -117,14 +121,14 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
         (!unknown && [401, 403].includes(error.status)))) {
         attempt.current = null
         uncertain(false)
-        notify(explain(error) + (error.status === 409 ? ' Проверьте заказ ещё раз.' : ''))
+        notify({ error, review: error.status === 409 })
         if (error.status === 409) await reload()
         else if (error.status !== 422) await refresh()
         else requestAnimationFrame(() => document.getElementById('order-phone')?.focus())
         lock(false)
       } else {
         uncertain(true)
-        notify(explain(error))
+        notify({ error })
         if (error instanceof RequestError && error.status === 401) await refresh()
       }
     } finally {
@@ -151,47 +155,47 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
 
   return <div className="store checkout">
     <main className="pad">
-      <header><IconButton label="Назад в корзину" disabled={busy || unknown} onClick={back}><ArrowLeft /></IconButton>
-        <h2>Оформление заказа</h2></header>
+      <header><IconButton label={tr('checkout.back')} disabled={busy || unknown} onClick={back}><ArrowLeft /></IconButton>
+        <h2>{tr('checkout.title')}</h2><LanguageSwitch /></header>
       <fieldset disabled={busy || unknown}>
         <div className="order-card">
-          <h3>Способ получения</h3>
+          <h3>{tr('common.method')}</h3>
           <div className="switcher">{options.map(option => <button key={option} aria-pressed={option === mode}
-            onClick={() => { choose(option); notify('') }}>{option === 'DELIVERY' ? 'Доставка' : 'В заведении'}</button>)}</div>
-          {field('phone', 'Телефон', '+1 202 555 0123')}
+            onClick={() => { choose(option); notify('') }}>{option === 'DELIVERY' ? tr('common.delivery') : tr('common.dine')}</button>)}</div>
+          {field('phone', tr('checkout.phone'), tr('checkout.example'))}
           {mode === 'DELIVERY' ? <>
-            {field('address', 'Адрес доставки', 'Улица, дом, квартира')}
+            {field('address', tr('checkout.address'), tr('checkout.street'))}
             <button className="map-link" id="order-point" onClick={() => show(true)}>
-              <MapPin size={20} />{draft.point ? 'Изменить точку на карте' : 'Указать точку на карте'}
+              <MapPin size={20} />{draft.point ? tr('checkout.move') : tr('checkout.pin')}
             </button>
-            <small>{draft.point && draft.point.lat + ', ' + draft.point.lng + ' · '}Адрес и точка не сверяются автоматически.</small>
-            {field('courier', 'Комментарий курьеру', 'Подъезд, этаж, домофон · по желанию')}
-          </> : field('table', 'Номер стола', 'По желанию')}
-          {field('comment', 'Пожелания к заказу', 'По желанию', true)}
+            <small>{draft.point && coordinate(draft.point.lat) + ', ' + coordinate(draft.point.lng) + ' · '}{tr('checkout.independent')}</small>
+            {field('courier', tr('checkout.courier'), tr('checkout.entrance'))}
+          </> : field('table', tr('checkout.table'), tr('common.optional'))}
+          {field('comment', tr('checkout.comment'), tr('common.optional'), true)}
         </div>
       </fieldset>
       <div className="order-card">
-        <div className="split"><h3>Ваш заказ</h3><button disabled={busy || unknown} onClick={back}>Изменить</button></div>
+        <div className="split"><h3>{tr('checkout.order')}</h3><button disabled={busy || unknown} onClick={back}>{tr('common.edit')}</button></div>
         {data?.items.map(row => <div key={row.id} className="order-line">
-          <div className="split"><span>{row.quantity} × {row.product_name}</span><span>{rubles(row.item_total)}</span></div>
+          <div className="split"><span>{num(row.quantity)} × {row.product_name}</span><span>{rubles(row.item_total)}</span></div>
           {!!row.selected_modifiers.length && <small>{row.selected_modifiers.map(m => m.name).join(', ')}</small>}
           {!row.is_available && <p className="warning">{row.issues.map(issue).join(' ')}</p>}
         </div>)}
         {quote && matches && !preview.error && <div className="order-total">
-          <div className="split">Блюда<span>{rubles(quote.subtotal)}</span></div>
-          {mode === 'DELIVERY' && <div className="split">Доставка<span>{rubles(quote.delivery_fee)}</span></div>}
-          <strong className="split">Итого<span>{rubles(quote.total)}</span></strong>
+          <div className="split">{tr('common.food')}<span>{rubles(quote.subtotal)}</span></div>
+          {mode === 'DELIVERY' && <div className="split">{tr('common.delivery')}<span>{rubles(quote.delivery_fee)}</span></div>}
+          <strong className="split">{tr('common.total')}<span>{rubles(quote.total)}</span></strong>
         </div>}
       </div>
     </main>
     <footer className="dock">
       {message && <p role="alert">{message}</p>}
-      {unknown ? <p>Результат неизвестен. Не закрывайте приложение. Повтор отправит тот же заказ с тем же ключом.</p>
+      {unknown ? <p>{tr('checkout.unknown')}</p>
         : !busy && <>
           {reason && <p>{reason}</p>}
           {preview.error || cart.status || !place || (quote && !matches && !preview.isFetching) ||
           (quote && !quote.can_checkout && options.includes(mode))
-            ? <button onClick={reload}>{preview.error ? explain(preview.error) : 'Проверьте данные.'} Обновить</button>
+            ? <button onClick={reload}>{tr('checkout.reload', { reason: preview.error ? explain(preview.error) : tr('checkout.check') })}</button>
             : invalid && <button onClick={() => {
               const target = document.getElementById('order-' + invalid)
               target?.focus()
@@ -199,8 +203,8 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
             }}>{errors[invalid]}</button>}
         </>}
       <Button disabled={busy || (!unknown && !ready)} onClick={submit}>
-        {busy ? 'Отправляем…' : unknown ? 'Повторить ту же попытку'
-          : preview.isFetching ? 'Уточняем сумму…' : 'Оформить заказ' + (quote && matches && !preview.error ? ' · ' + rubles(quote.total) : '')}
+        {busy ? tr('checkout.sending') : unknown ? tr('checkout.retry')
+          : preview.isFetching ? tr('checkout.calculating') : quote && matches && !preview.error ? tr('checkout.submit', { price: rubles(quote.total) }) : tr('cart.checkout')}
       </Button>
     </footer>
     {map && <DeliveryMap place={place} initial={draft.point} close={close} save={point => {
@@ -213,13 +217,14 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
 export function Success({ receipt, home, track }: { receipt: Receipt; home: () => void; track: () => void }) {
   useEffect(() => backButton(home), [home])
   return <main className="pad success">
+    <LanguageSwitch />
     <Notice>
-      <strong>Заказ оформлен</strong><br />
-      Заказ № {receipt.order_number} · {states[receipt.status] ?? receipt.status}<br />
-      {receipt.status === 'NEW' && 'Заказ отправлен. Ожидайте подтверждения ресторана.'}
+      <strong>{tr('checkout.success')}</strong><br />
+      {tr('orders.number', { number: receipt.order_number })} · {states[receipt.status] ?? tr('orders.unknown')}<br />
+      {receipt.status === 'NEW' && tr('checkout.sent')}
     </Notice>
-    <h2>Итого {rubles(receipt.total)}</h2>
-    <Button onClick={track}>Отследить заказ</Button>
-    <button onClick={home}>Вернуться в меню</button>
+    <h2>{tr('checkout.total', { total: rubles(receipt.total) })}</h2>
+    <Button onClick={track}>{tr('checkout.track')}</Button>
+    <button onClick={home}>{tr('checkout.home')}</button>
   </main>
 }
