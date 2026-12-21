@@ -10,6 +10,9 @@ from app.modules.admin import schemas as dto
 from app.modules.admin import service
 from app.modules.cart import repository as carts
 from app.modules.catalog.models import Category, Modifier, ModifierGroup, Product
+from app.modules.localization import schemas as languages
+from app.modules.localization import service as localization
+from app.modules.localization.translations import attach
 from app.modules.orders import lifecycle
 from app.modules.restaurants.models import Restaurant
 from app.modules.restaurants.schemas import PublicSettings
@@ -41,14 +44,36 @@ Current = Annotated[Restaurant, Depends(read_restaurant)]
 Locked = Annotated[Restaurant, Depends(lock_restaurant)]
 
 
+@router.get("/languages")
+async def language_list(session: Session) -> list[languages.LanguageView]:
+    return await localization.supported(session)
+
+
+@router.get("/restaurant/languages")
+async def restaurant_languages(session: Session) -> languages.RestaurantLanguages:
+    current = await carts.lock_restaurant(session)
+    return await localization.settings(session, current)
+
+
+@router.patch("/restaurant/languages")
+async def configure_languages(
+    data: languages.LanguageSettings, session: Session, current: Locked
+) -> languages.RestaurantLanguages:
+    result = await localization.configure(session, current, data)
+    await session.commit()
+    return result
+
+
 @router.get("/timezones")
 async def timezones() -> list[str]:
     return list(supported())
 
 
 @router.get("/restaurant")
-async def restaurant(current: Current) -> dto.AdminRestaurant:
-    return dto.AdminRestaurant.model_validate(current)
+async def restaurant(session: Session, current: Current) -> dto.AdminRestaurant:
+    result = dto.AdminRestaurant.model_validate(current)
+    await attach(session, current.id, Restaurant, [result])
+    return result
 
 
 @router.patch("/restaurant")
@@ -57,6 +82,7 @@ async def edit_restaurant(
 ) -> dto.AdminRestaurant:
     row = await service.update_restaurant(session, current, data)
     result = dto.AdminRestaurant.model_validate(row)
+    await attach(session, current.id, Restaurant, [result])
     await session.commit()
     return result
 
@@ -113,19 +139,26 @@ async def categories(
     parent_id: UUID | None = None,
 ) -> list[dto.CategoryView]:
     rows = await repo.categories(session, current.id, is_active, parent_id)
-    return [dto.CategoryView.model_validate(row) for row in rows]
+    result = [dto.CategoryView.model_validate(row) for row in rows]
+    await attach(session, current.id, Category, result)
+    return result
 
 
 @router.get("/products")
 async def products(
     session: Session, current: Current, params: Annotated[dto.ProductQuery, Query()]
 ) -> dto.ProductPage:
-    return await repo.products(session, current.id, params)
+    page = await repo.products(session, current.id, params)
+    await attach(session, current.id, Product, page.items)
+    return page
 
 
 @router.get("/modifier-groups")
 async def groups(session: Session, current: Current) -> list[dto.GroupView]:
-    return [dto.GroupView.model_validate(row) for row in await repo.groups(session, current.id)]
+    rows = await repo.groups(session, current.id)
+    result = [dto.GroupView.model_validate(row) for row in rows]
+    await attach(session, current.id, ModifierGroup, result)
+    return result
 
 
 @router.get("/modifiers")
@@ -137,13 +170,17 @@ async def modifiers(
     is_available: bool | None = None,
 ) -> list[dto.ModifierView]:
     rows = await repo.modifiers(session, current.id, modifier_group_id, is_active, is_available)
-    return [dto.ModifierView.model_validate(row) for row in rows]
+    result = [dto.ModifierView.model_validate(row) for row in rows]
+    await attach(session, current.id, Modifier, result)
+    return result
 
 
 @router.get("/products/{product_id}/modifier-groups")
 async def assignments(product_id: UUID, session: Session, current: Current) -> list[dto.GroupView]:
     rows = await repo.groups(session, current.id, product_id)
-    return [dto.GroupView.model_validate(row) for row in rows]
+    result = [dto.GroupView.model_validate(row) for row in rows]
+    await attach(session, current.id, ModifierGroup, result)
+    return result
 
 
 @router.put("/products/{product_id}/modifier-groups")
@@ -152,6 +189,7 @@ async def replace_assignments(
 ) -> list[dto.GroupView]:
     rows = await repo.replace_groups(session, current.id, product_id, data.modifier_group_ids)
     result = [dto.GroupView.model_validate(row) for row in rows]
+    await attach(session, current.id, ModifierGroup, result)
     await session.commit()
     return result
 
@@ -159,15 +197,18 @@ async def replace_assignments(
 @router.get("/categories/{category_id}")
 async def category(category_id: UUID, session: Session, current: Current) -> dto.CategoryView:
     row = await repo.entry(session, current.id, Category, category_id)
-    return dto.CategoryView.model_validate(row)
+    result = dto.CategoryView.model_validate(row)
+    await attach(session, current.id, Category, [result])
+    return result
 
 
 @router.post("/categories", status_code=201)
 async def create_category(
     data: dto.CategoryCreate, session: Session, current: Locked
 ) -> dto.CategoryView:
-    row = await service.category(session, current.id, data)
+    row = await service.category(session, current, data)
     result = dto.CategoryView.model_validate(row)
+    await attach(session, current.id, Category, [result])
     await session.commit()
     return result
 
@@ -176,8 +217,9 @@ async def create_category(
 async def edit_category(
     category_id: UUID, data: dto.CategoryPatch, session: Session, current: Locked
 ) -> dto.CategoryView:
-    row = await service.category(session, current.id, data, category_id)
+    row = await service.category(session, current, data, category_id)
     result = dto.CategoryView.model_validate(row)
+    await attach(session, current.id, Category, [result])
     await session.commit()
     return result
 
@@ -185,15 +227,18 @@ async def edit_category(
 @router.get("/products/{product_id}")
 async def product(product_id: UUID, session: Session, current: Current) -> dto.ProductView:
     row = await repo.entry(session, current.id, Product, product_id)
-    return dto.ProductView.model_validate(row)
+    result = dto.ProductView.model_validate(row)
+    await attach(session, current.id, Product, [result])
+    return result
 
 
 @router.post("/products", status_code=201)
 async def create_product(
     data: dto.ProductCreate, session: Session, current: Locked
 ) -> dto.ProductView:
-    row = await service.product(session, current.id, data)
+    row = await service.product(session, current, data)
     result = dto.ProductView.model_validate(row)
+    await attach(session, current.id, Product, [result])
     await session.commit()
     return result
 
@@ -202,8 +247,9 @@ async def create_product(
 async def edit_product(
     product_id: UUID, data: dto.ProductPatch, session: Session, current: Locked
 ) -> dto.ProductView:
-    row = await service.product(session, current.id, data, product_id)
+    row = await service.product(session, current, data, product_id)
     result = dto.ProductView.model_validate(row)
+    await attach(session, current.id, Product, [result])
     await session.commit()
     return result
 
@@ -211,13 +257,16 @@ async def edit_product(
 @router.get("/modifier-groups/{group_id}")
 async def group(group_id: UUID, session: Session, current: Current) -> dto.GroupView:
     row = await repo.entry(session, current.id, ModifierGroup, group_id)
-    return dto.GroupView.model_validate(row)
+    result = dto.GroupView.model_validate(row)
+    await attach(session, current.id, ModifierGroup, [result])
+    return result
 
 
 @router.post("/modifier-groups", status_code=201)
 async def create_group(data: dto.GroupCreate, session: Session, current: Locked) -> dto.GroupView:
-    row = await service.group(session, current.id, data)
+    row = await service.group(session, current, data)
     result = dto.GroupView.model_validate(row)
+    await attach(session, current.id, ModifierGroup, [result])
     await session.commit()
     return result
 
@@ -226,8 +275,9 @@ async def create_group(data: dto.GroupCreate, session: Session, current: Locked)
 async def edit_group(
     group_id: UUID, data: dto.GroupPatch, session: Session, current: Locked
 ) -> dto.GroupView:
-    row = await service.group(session, current.id, data, group_id)
+    row = await service.group(session, current, data, group_id)
     result = dto.GroupView.model_validate(row)
+    await attach(session, current.id, ModifierGroup, [result])
     await session.commit()
     return result
 
@@ -235,15 +285,18 @@ async def edit_group(
 @router.get("/modifiers/{modifier_id}")
 async def modifier(modifier_id: UUID, session: Session, current: Current) -> dto.ModifierView:
     row = await repo.entry(session, current.id, Modifier, modifier_id)
-    return dto.ModifierView.model_validate(row)
+    result = dto.ModifierView.model_validate(row)
+    await attach(session, current.id, Modifier, [result])
+    return result
 
 
 @router.post("/modifiers", status_code=201)
 async def create_modifier(
     data: dto.ModifierCreate, session: Session, current: Locked
 ) -> dto.ModifierView:
-    row = await service.modifier(session, current.id, data)
+    row = await service.modifier(session, current, data)
     result = dto.ModifierView.model_validate(row)
+    await attach(session, current.id, Modifier, [result])
     await session.commit()
     return result
 
@@ -252,7 +305,8 @@ async def create_modifier(
 async def edit_modifier(
     modifier_id: UUID, data: dto.ModifierPatch, session: Session, current: Locked
 ) -> dto.ModifierView:
-    row = await service.modifier(session, current.id, data, modifier_id)
+    row = await service.modifier(session, current, data, modifier_id)
     result = dto.ModifierView.model_validate(row)
+    await attach(session, current.id, Modifier, [result])
     await session.commit()
     return result

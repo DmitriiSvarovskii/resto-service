@@ -1,3 +1,4 @@
+import { msg } from '@/i18n'
 import { z } from 'zod'
 import type { QueryClient } from '@tanstack/react-query'
 
@@ -48,8 +49,8 @@ export function photoUrl(value: string) {
 }
 
 export const text = (max: number) => z.string().trim()
-  .refine(value => !value.includes(String.fromCharCode(0)) && !/[\uD800-\uDFFF]/u.test(value), 'Недопустимый символ')
-  .refine(value => Array.from(value).length <= max, 'Не более ' + max + ' символов')
+  .refine(value => !value.includes(String.fromCharCode(0)) && !/[\uD800-\uDFFF]/u.test(value), 'validation.invalidCharacter')
+  .refine(value => Array.from(value).length <= max, msg('validation.max', { max }))
 export const integer = (value: string, min = 0, max = 2147483647) =>
   /^[0-9]+$/.test(value) && BigInt(value) >= BigInt(min) && BigInt(value) <= BigInt(max)
 
@@ -58,14 +59,14 @@ const categoryId = z.guid()
 
 export function schema(product: boolean) {
   return z.object({
-    name: text(200).refine(Boolean, 'Введите название'),
+    name: text(200).refine(Boolean, 'validation.enterAName'),
     description: text(2000),
-    image_url: text(2048).refine(value => !value || photoUrl(value), 'Введите URL с http:// или https://'),
+    image_url: text(2048).refine(value => !value || photoUrl(value), 'validation.enterAURLStartingWithHttp'),
     category: z.string().refine(value => (!product && !value) || categoryId.safeParse(value).success,
-      'Выберите категорию'),
-    sort_order: z.string().refine(value => integer(value), 'Целое число от 0 до 2 147 483 647'),
-    weight: z.string().refine(value => !value || integer(value, 1), 'От 1 до 2 147 483 647 г, целое число'),
-    price: z.string().refine(value => !product || integer(value, 0, 1000000), 'От 0 до 1 000 000 ₽, целые рубли'),
+      'catalog.selectACategory'),
+    sort_order: z.string().refine(value => integer(value), 'validation.enterAWholeNumberFrom0'),
+    weight: z.string().refine(value => !value || integer(value, 1), 'validation.enterAWholeNumberFrom1'),
+    price: z.string().refine(value => !product || integer(value, 0, 1000000), 'validation.enterWholeRublesFrom0To'),
     is_active: z.boolean(),
     is_available: z.boolean(),
   })

@@ -8,6 +8,7 @@ from app.core.errors import AppError
 from app.modules.cart import repository as carts
 from app.modules.cart import service as cart_service
 from app.modules.cart.schemas import CartView
+from app.modules.localization.request import requested
 from app.modules.orders import repository
 from app.modules.orders.models import (
     Fulfillment,
@@ -30,7 +31,7 @@ def customer_name(user: User) -> str:
 async def preview(session: AsyncSession, user_id: UUID, mode: Fulfillment) -> Preview:
     restaurant = await carts.lock_restaurant(session)
     cart = await carts.lock_cart(session, user_id, restaurant.id, create=False, write=False)
-    state = await cart_service.view(session, restaurant, cart)
+    state = await cart_service.view(session, restaurant, cart, translate=False)
     return calculate(state, restaurant.settings, mode)
 
 
@@ -109,6 +110,7 @@ async def checkout(
         restaurant_id=restaurant.id,
         user_id=user.id,
         idempotency_key=key,
+        checkout_language_code=requested(session),
         request_hash=digest,
         status=Status.NEW,
         customer_name=customer_name(user),

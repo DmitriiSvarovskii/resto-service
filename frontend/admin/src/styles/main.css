@@ -183,3 +183,20 @@ select.field { appearance:none; padding-right:38px; min-width:175px }
   .table-wrap td:nth-child(5) .badge { max-width:100%; white-space:normal }
   .details textarea.field { font-size:16px }
 }
+
+.language-control { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0 }
+.language-options { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--border);
+  background:var(--surface); border-radius:10px }
+.language-options button { min-width:36px; min-height:32px; border-radius:7px; color:var(--muted);
+  font-size:12px; font-weight:600 }
+.language-options button[aria-pressed=true] { color:var(--primary); background:var(--light) }
+.language-control > span { font-size:12px; overflow-wrap:anywhere }
+.account-panel .language-control label { flex:1; min-width:0 }
+.account-panel .language-control select { display:block; margin-top:8px; width:100% }
+.login .language-control { justify-content:flex-end; margin-bottom:18px }
+.login h1 { white-space:pre-line; overflow-wrap:anywhere }
+.page-head .language-control { max-width:100% }
+@media (max-width:560px) {
+  .page-head .language-control { flex-shrink:0; max-width:45% }
+  .page-head .language-control > span { flex-basis:100% }
+}

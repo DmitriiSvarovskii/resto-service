@@ -1,3 +1,4 @@
+import { tr, msg, renderMessage, num } from '@/i18n'
 import { ApiError } from '@/api/http'
 import { discard, useDraft } from '@/hooks/useDraft'
 import { useState } from 'react'
@@ -11,11 +12,11 @@ import { actions, exclusive, failure, polling, refreshOrder, statusRequest } fro
 
 export function Badge({ status }: Pick<Order, 'status'>) {
   const [label, tone] = statuses[status]
-  return <span className={'badge ' + tone}>{label}</span>
+  return <span className={'badge ' + tone}>{tr(label)}</span>
 }
 
 
-const sources = { ADMIN: 'Администратор', CUSTOMER: 'Клиент', SYSTEM: 'Система' }
+const sources = { ADMIN: 'orders.administrator', CUSTOMER: 'orders.customer', SYSTEM: 'orders.system' } as const
 
 function History({ id }: { id: string }) {
   const { data, error, refetch } = useQuery({
@@ -23,16 +24,16 @@ function History({ id }: { id: string }) {
     queryFn: ({ signal }) => get<{ items: HistoryEntry[] }>('/orders/' + id + '/history', signal),
   })
   return <section>
-    <h2>История статусов</h2>
+    <h2>{tr('orders.statusHistory')}</h2>
     {!data ? <State error={error} retry={refetch} /> : <>
-      {error && <p role="alert">История может быть неактуальна.</p>}
+      {error && <p role="alert">{tr('orders.theHistoryMayBeOutOf')}</p>}
       <ol className="timeline">{data.items.map((entry, index) =>
         <li key={index}>
           <div className="flex flex-wrap items-center gap-2">
-            {entry.previous_status && <span>{statuses[entry.previous_status][0]} →</span>}
+            {entry.previous_status && <span>{tr(statuses[entry.previous_status][0])} →</span>}
             <Badge status={entry.new_status} />
           </div>
-          <p>{date(entry.created_at)} · {sources[entry.source]}</p>
+          <p>{date(entry.created_at)} · {tr(sources[entry.source])}</p>
           {entry.actor_user_id && <p>ID · {entry.actor_user_id}</p>}
           {entry.comment && <div>{entry.comment}</div>}
         </li>)}</ol>
@@ -57,7 +58,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
   const available = readOnly ? [] : actions(data?.allowed_transitions ?? [])
   const canReject = available.some(action => action.status === 'REJECTED')
   const message = notice && <div className={'notice ' + (notice.error ? 'danger' : 'success')}
-    role={notice.error ? 'alert' : 'status'}>{notice.text}</div>
+    role={notice.error ? 'alert' : 'status'}>{renderMessage(notice.text)}</div>
 
   function change(status: Status) {
     return guard(async () => {
@@ -76,9 +77,9 @@ export function OrderDetails({ order, close, readOnly = false }: {
         client.setQueriesData({ queryKey: ['order', order.id], exact: true }, updated)
         setRejecting(false)
         setReason('')
-        notify({ text: 'Статус заказа обновлён · ' + statuses[updated.status][0], error: false })
+        notify({ text: msg('orders.updated', { status: updated.status }), error: false })
       } catch (err) {
-        notify({ text: err instanceof ApiError ? failure(err) : 'Не удалось изменить статус. Проверьте заказ.', error: true })
+        notify({ text: err instanceof ApiError ? failure(err) : 'orders.couldNotChangeTheStatusCheck', error: true })
       } finally {
         await refreshOrder(client, order.id)
         setBusy(false)
@@ -86,13 +87,13 @@ export function OrderDetails({ order, close, readOnly = false }: {
     })
   }
 
-  return <Modal title={'Заказ № ' + order.order_number} close={() => { if (!busy && discard(!!reason)) close() }}>
+  return <Modal title={tr('orders.order', { value: order.order_number })} close={() => { if (!busy && discard(!!reason)) close() }}>
     {!data ? <State error={error} retry={refetch} /> :
       <div className="details">
         <div className="line"><Badge status={data.status} />{date(data.created_at)}</div>
         {message}
         {error && <button className="link" role="alert" onClick={() => refetch()}>
-          Статус не подтверждён. Обновить карточку
+          {tr('orders.statusNotConfirmedRefreshOrder')}
         </button>}
         {available.length > 0 && <div className="flex flex-wrap gap-2">
           {available.map(({ status, label }) => <Button key={status} disabled={busy || !!error}
@@ -102,45 +103,45 @@ export function OrderDetails({ order, close, readOnly = false }: {
               else void change(status)
             }}>{label}</Button>)}
         </div>}
-        {rejecting && (canReject || !!reason) && <Modal title="Отклонить заказ?" close={() => {
+        {rejecting && (canReject || !!reason) && <Modal title={tr('orders.rejectOrder')} close={() => {
           if (!busy && discard(!!reason)) { setRejecting(false); setReason(''); notify(undefined) }
         }}>
           <form className="details" onSubmit={event => { event.preventDefault(); void change('REJECTED') }}>
-            <label htmlFor="reason">Причина отклонения · до 500 символов</label>
+            <label htmlFor="reason">{tr('orders.reasonForRejectionUpTo500')}</label>
             <textarea className="field" id="reason" required disabled={busy} value={reason}
               onChange={event => setReason(event.target.value)} />
             {message}
-            {error && <p role="alert">Не удалось проверить статус. Закройте окно и обновите заказ.</p>}
-            {!canReject && <p role="alert">Статус изменился. Отклонить этот заказ уже нельзя.</p>}
-            <Button className="confirm-reject" disabled={busy || !!error || !canReject}>Подтвердить отклонение</Button>
+            {error && <p role="alert">{tr('orders.couldNotVerifyTheStatusClose')}</p>}
+            {!canReject && <p role="alert">{tr('orders.theStatusHasChangedThisOrder')}</p>}
+            <Button className="confirm-reject" disabled={busy || !!error || !canReject}>{tr('orders.confirmRejection')}</Button>
           </form>
         </Modal>}
         <div><h3>{data.customer_name}</h3>{data.customer_phone}</div>
-        <div><h3>{methods[data.fulfillment_type]}</h3>
-          {data.fulfillment_type === 'DELIVERY' ? data.delivery_address : data.table_number && 'Стол № ' + data.table_number}
+        <div><h3>{tr(methods[data.fulfillment_type])}</h3>
+          {data.fulfillment_type === 'DELIVERY' ? data.delivery_address : data.table_number && tr('orders.table', { value: data.table_number })}
           {data.delivery_latitude != null && data.delivery_longitude != null &&
             <p>{data.delivery_latitude}, {data.delivery_longitude}</p>}</div>
-        <p>Обновлён {date(data.updated_at)}
-          {data.can_cancel && ' · Клиент может отменить до ' + date(data.cancellation_deadline_at)}
-          {data.cancelled_at && ' · Отменён ' + date(data.cancelled_at)}</p>
-        {data.customer_comment && <p>Комментарий клиента · {data.customer_comment}</p>}
-        {data.courier_comment && <p>Курьеру · {data.courier_comment}</p>}
-        {data.cancellation_reason && <p>Причина отмены · {data.cancellation_reason}</p>}
-        {data.rejection_reason && <p>Причина отклонения · {data.rejection_reason}</p>}
+        <p>{tr('orders.updatedLabel')} {date(data.updated_at)}
+          {data.can_cancel && tr('orders.customerCanCancelUntil', { value: date(data.cancellation_deadline_at) })}
+          {data.cancelled_at && tr('orders.cancelled', { value: date(data.cancelled_at) })}</p>
+        {data.customer_comment && <p>{tr('orders.customerNote')} {data.customer_comment}</p>}
+        {data.courier_comment && <p>{tr('orders.courierNote')} {data.courier_comment}</p>}
+        {data.cancellation_reason && <p>{tr('orders.cancellationReason')} {data.cancellation_reason}</p>}
+        {data.rejection_reason && <p>{tr('orders.rejectionReason')} {data.rejection_reason}</p>}
         <section>
           {data.items.map(item => <article key={item.id}>
             <div className="line"><b>{item.product_name}</b><b>{rubles(item.item_total)}</b></div>
-            <p>Блюдо {rubles(item.product_price)} · Добавки {rubles(item.modifiers_total)}</p>
-            <p>{item.quantity} × {rubles(item.unit_total)}</p>
+            <p>{tr('orders.dish')} {rubles(item.product_price)} {tr('orders.extras')} {rubles(item.modifiers_total)}</p>
+            <p>{num(item.quantity)} × {rubles(item.unit_total)}</p>
             {item.modifiers.map(mod => <p key={mod.id}>
               {mod.modifier_group_name} · {mod.modifier_name} (+{rubles(mod.price_delta)})
             </p>)}
           </article>)}
         </section>
-        <div className="line">Блюда и добавки<span>{rubles(data.subtotal)}</span></div>
-        {data.fulfillment_type === 'DELIVERY' && <div className="line">Доставка<span>{rubles(data.delivery_fee)}</span></div>}
+        <div className="line">{tr('orders.dishesAndExtras')}<span>{rubles(data.subtotal)}</span></div>
+        {data.fulfillment_type === 'DELIVERY' && <div className="line">{tr('method.DELIVERY')}<span>{rubles(data.delivery_fee)}</span></div>}
 
-        <h2 className="line">Итого · {data.currency}<span>{rubles(data.total)}</span></h2>
+        <h2 className="line">{tr('orders.total')} {data.currency}<span>{rubles(data.total)}</span></h2>
         <History id={order.id} />
       </div>}
   </Modal>

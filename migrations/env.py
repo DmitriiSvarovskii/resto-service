@@ -9,6 +9,7 @@ from app.db.session import build_engine
 from app.modules.admin_auth import models as admin_models  # noqa: F401
 from app.modules.cart import models as cart_models  # noqa: F401
 from app.modules.catalog import models as catalog_models  # noqa: F401
+from app.modules.localization import models as localization_models  # noqa: F401
 from app.modules.orders import models as order_models  # noqa: F401
 from app.modules.restaurants import models as restaurant_models  # noqa: F401
 from app.modules.users import models as user_models  # noqa: F401

@@ -1,3 +1,5 @@
+import { tr, num, type Choice } from '@/i18n'
+import { bindLanguage } from '@/i18n/preferences'
 import { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { ApiError, csrfHeaders, http, postAuth } from '@/api/http'
@@ -6,7 +8,7 @@ import { expired, fence, restore, singleFlight } from './rotation'
 
 interface Session {
   paused?: boolean
-  user: { id: string; login: string; first_name: string; last_name: string | null; role: 'ADMIN' }
+  user: { id: string; login: string; first_name: string; last_name: string | null; role: 'ADMIN'; admin_language_code?: Choice }
   access_expires_at: string
   session_expires_at: string
 }
@@ -24,7 +26,7 @@ export const useSession = () => useSyncExternalStore(subscribe, sessionSnapshot)
 export function sessionSnapshot() { return current }
 
 export class LogoutPending extends Error {
-  constructor() { super('Выход на сервере не подтверждён. Повторите выход.') }
+  constructor() { super('auth.signOutWasNotConfirmedBy') }
 }
 
 function session() { return current instanceof Error ? undefined : current }
@@ -35,7 +37,7 @@ const me = async () => (await http.get<Session>('/auth/me')).data
 
 let timer: number
 let generation = 0
-function publish(next: State, reset = false) {
+function publish(next: State, reset = false, signedIn = false) {
   window.clearTimeout(timer)
   const previous = session()?.user.id
   current = next
@@ -49,6 +51,7 @@ function publish(next: State, reset = false) {
     const delay = Date.parse(active.access_expires_at) - Date.now() + 1200
     timer = window.setTimeout(sync, Math.max(5000, Math.min(delay, 900000)))
   }
+  if (!active?.paused) bindLanguage(active?.user, saveLanguage, signedIn)
   listeners.forEach(listener => listener())
 }
 
@@ -128,7 +131,7 @@ async function verify(start: number) {
     const previous = session()
     if (denied(error)) publish(null)
     else if (previous) publish({ ...previous, paused: true })
-    else publish(new Error('Не удалось проверить сессию.'))
+    else publish(new Error('auth.couldNotVerifyYourSession'))
     return null
   }
 }
@@ -167,7 +170,7 @@ export async function login(credentials: { login: string; password: string }) {
           loginUncertain = false
           try { storage()?.removeItem(fence) } catch { /* storage unavailable */ }
           announce('login:' + crypto.randomUUID())
-          publish(actual, true)
+          publish(actual, true, true)
           return
         } catch (error) {
           if (!denied(error) || !stillCurrent(start)) throw error
@@ -181,7 +184,7 @@ export async function login(credentials: { login: string; password: string }) {
       if (!stillCurrent(start)) throw invalid()
       try { storage()?.removeItem(fence) } catch { /* storage unavailable */ }
       announce('login:' + crypto.randomUUID())
-      publish(result, true)
+      publish(result, true, true)
     })
   } finally { loginPending = false }
 }
@@ -253,7 +256,7 @@ export async function get<T>(path: string, signal: AbortSignal, params?: object)
 
 // Re-read the cookie owner inside the lock. Never replay a mutation.
 async function authorized<T>(send: (headers: Record<string, string>) => Promise<T>,
-  verifyWrite?: () => Promise<void>) {
+  verifyWrite?: () => Promise<void>, pauseOnFailure = true) {
   const start = generation
   const owner = session()?.user.id
   try {
@@ -261,7 +264,7 @@ async function authorized<T>(send: (headers: Record<string, string>) => Promise<
       check(start)
       const actual = await me().catch((error: unknown) => {
         const previous = session()
-        if (previous && stillCurrent(start) && !denied(error)) publish({ ...previous, paused: true })
+        if (pauseOnFailure && previous && stillCurrent(start) && !denied(error)) publish({ ...previous, paused: true })
         throw error
       })
       check(start)
@@ -283,6 +286,15 @@ async function authorized<T>(send: (headers: Record<string, string>) => Promise<
     if (denied(error) && stillCurrent(start) && !session()?.paused) await sync()
     throw error
   }
+}
+
+async function saveLanguage(language_code: Choice) {
+  await authorized(async headers => {
+    const { data } = await http.patch<Session>('/auth/me/language', { language_code }, { headers })
+    if (data.user.id !== session()?.user.id || data.user.admin_language_code !== language_code) {
+      throw invalid()
+    }
+  }, undefined, false)
 }
 
 export async function changePassword(values: PasswordForm) {
@@ -323,8 +335,7 @@ export function write<T>(method: 'post' | 'patch' | 'put', path: string, body: o
       const { data } = await http.get<{ name: string }[] | { total: number }>(path, { params })
       check(start)
       const count = Array.isArray(data) ? data.filter(row => row.name === previous).length : data.total
-      if (!window.confirm('Результат предыдущего создания неизвестен. Найдено по названию «' +
-        previous + '» — ' + count + '. Совпадение не доказывает создание. Создать ещё одну запись?')) {
+      if (!window.confirm(tr('catalog.repeat', { name: previous, total: num(count) }))) {
         throw new ApiError(409, 'CREATE_CANCELLED')
       }
     }

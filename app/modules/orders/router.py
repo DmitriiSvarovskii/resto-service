@@ -1,9 +1,9 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Header, Query, Response
+from fastapi import APIRouter, Body, Depends, Header, Query, Response
 
-from app.api.dependencies import CurrentUser, Session
+from app.api.dependencies import CurrentUser, Session, localized
 from app.modules.orders import lifecycle, service
 from app.modules.orders.models import Fulfillment, Status
 from app.modules.orders.schemas import (
@@ -29,6 +29,7 @@ async def preview(data: PreviewRequest, session: Session, user: CurrentUser) -> 
 @router.post(
     "",
     status_code=201,
+    dependencies=[Depends(localized)],
     responses={
         200: {"model": OrderView, "description": "Повтор заказа"},
         409: {"model": CheckoutConflict, "description": "Конфликт ключа или условий заказа"},

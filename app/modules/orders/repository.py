@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.modules.catalog.models import Modifier, ModifierGroup
+from app.modules.localization.repository import fields
 from app.modules.orders.models import Fulfillment, Order, OrderItem, OrderStatusHistory, Status
 from app.modules.orders.schemas import OrderPage, OrderSummary
 
@@ -33,14 +34,17 @@ async def group_names(
     if not ids:
         return {}
     query = (
-        select(Modifier.id, ModifierGroup.name)
+        select(Modifier.id, ModifierGroup.id, ModifierGroup.name)
         .join(ModifierGroup, ModifierGroup.id == Modifier.modifier_group_id)
         .where(
             Modifier.restaurant_id == restaurant_id,
+            ModifierGroup.restaurant_id == restaurant_id,
             Modifier.id == any_(bindparam("ids", list(ids), type_=ARRAY(Uuid()))),
         )
     )
-    return {uid: name for uid, name in await session.execute(query)}
+    rows = (await session.execute(query)).all()
+    names = await fields(session, restaurant_id, ModifierGroup, [gid for _, gid, _ in rows])
+    return {uid: names.get(gid, {}).get("name", name) for uid, gid, name in rows}
 
 
 async def locked_order(

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +9,7 @@ from app.core.errors import AppError
 from app.db.session import get_session
 from app.modules.admin_auth import cookies, repository
 from app.modules.auth.service import verify_token
+from app.modules.localization.request import negotiate
 from app.modules.users.models import User
 from app.modules.users.service import current
 
@@ -46,3 +47,13 @@ async def get_admin(request: Request, session: Session, config: Config) -> User:
     account = await repository.account(session, identity)
     session.info["admin_identity"] = identity
     return account.user
+
+
+async def localized(
+    response: Response,
+    session: Session,
+    accept_language: Annotated[list[str] | None, Header(alias="Accept-Language")] = None,
+) -> None:
+    header = ",".join(accept_language or [])
+    session.info["request_language"] = negotiate(header)
+    response.headers.add_vary_header("Accept-Language")

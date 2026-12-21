@@ -1,3 +1,5 @@
+import { tr, renderMessage, num } from '@/i18n'
+import { formatDay, percent } from '@/i18n/format'
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -22,18 +24,18 @@ function Picker({ range, apply }: { range: Range; apply: (next: Range) => void }
     event.preventDefault()
     if (validRange(from, to)) apply({ period: 'custom', date_from: from, date_to: to })
   }}>
-    <select className="field" aria-label="Период аналитики" value={kind} onChange={event => {
+    <select className="field" aria-label={tr('analytics.analyticsPeriod')} value={kind} onChange={event => {
       const period = event.target.value as Range['period']
       pick(period)
       if (period !== 'custom') apply({ period })
     }}>
-      {Object.entries(presets).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+      {Object.entries(presets).map(([id, name]) => <option value={id} key={id}>{tr(name)}</option>)}
     </select>
     {kind === 'custom' && <>
-      <Input type="date" aria-label="С" value={from} onChange={event => start(event.target.value)} />
-      <Input type="date" aria-label="По" value={to} onChange={event => end(event.target.value)} />
-      <Button type="submit" disabled={!validRange(from, to)}>Применить</Button>
-      {!validRange(from, to) && <p>Выберите от 1 до 92 дней</p>}
+      <Input type="date" aria-label={tr('analytics.from')} value={from} onChange={event => start(event.target.value)} />
+      <Input type="date" aria-label={tr('analytics.to')} value={to} onChange={event => end(event.target.value)} />
+      <Button type="submit" disabled={!validRange(from, to)}>{tr('analytics.apply')}</Button>
+      {!validRange(from, to) && <p>{tr('analytics.selectARangeOf1To')}</p>}
     </>}
   </form>
 }
@@ -44,20 +46,20 @@ export function HistoryPanels({ data }: { data: Period }) {
     <div className="analytics-pair"><Chart data={data} /><Chart data={data} money /></div>
     <div className="analytics-pair">
       <section className="panel stats-panel">
-        <h2>Статусы заказов</h2><p>Текущий статус созданных за период</p>
-        {!total ? <p>Заказов нет</p> : (Object.keys(statuses) as Status[]).map(status => {
+        <h2>{tr('analytics.orderStatuses')}</h2><p>{tr('analytics.currentStatusOfOrdersPlacedDuring')}</p>
+        {!total ? <p>{tr('analytics.noOrders')}</p> : (Object.keys(statuses) as Status[]).map(status => {
           const count = data.status_counts[status]
           return <div key={status} className="status-bar">
             <Badge status={status} /><div className="track"><div className={statuses[status][1]}
-              style={{ width: count * 100 / total + '%' }} /></div><b>{count}</b>
+              style={{ width: count * 100 / total + '%' }} /></div><b>{num(count)}</b>
           </div>
         })}
       </section>
-      <section className="panel stats-panel"><h2>Способы получения</h2><p>Созданные за период</p>
-        {!total ? <p>Заказов нет</p> : (Object.keys(methods) as (keyof typeof methods)[]).map(key => {
+      <section className="panel stats-panel"><h2>{tr('analytics.fulfillmentMethods')}</h2><p>{tr('analytics.ordersPlacedDuringThisPeriod')}</p>
+        {!total ? <p>{tr('analytics.noOrders')}</p> : (Object.keys(methods) as (keyof typeof methods)[]).map(key => {
           const item = data.fulfillment[key]
           return <div className="method-bar" key={key}>
-            <div className="line"><b>{methods[key]}</b>{item.count} · {item.percent?.replace('.', ',')}%</div>
+            <div className="line"><b>{tr(methods[key])}</b>{num(item.count)} · {percent(item.percent)}</div>
             <div className="track"><div className={key === 'DELIVERY' ? 'primary' : 'success'}
               style={{ width: (item.percent ?? '0') + '%' }} /></div>
           </div>
@@ -65,13 +67,13 @@ export function HistoryPanels({ data }: { data: Period }) {
       </section>
     </div>
     <section className="panel stats-panel">
-      <h2>Популярные блюда</h2><p>Завершённые заказы · с добавками, без доставки</p>
-      {!data.top_products.length && <p>Проданных блюд нет</p>}
+      <h2>{tr('analytics.popularDishes')}</h2><p>{tr('analytics.completedOrdersIncludesExtrasExcludesDelivery')}</p>
+      {!data.top_products.length && <p>{tr('analytics.noDishesSold')}</p>}
       {data.top_products.map(product => <div key={product.product_id} className="top-dish">
         <div><b>{product.snapshot_name}</b>
-          {product.current_name && product.current_name !== product.snapshot_name && <p>Сейчас — {product.current_name}</p>}
-          {product.is_active === false && <span className="badge warning">Неактивно</span>}</div>
-        <span>{product.units} шт.</span><b>{rubles(product.amount)}</b>
+          {product.current_name && product.current_name !== product.snapshot_name && <p>{tr('analytics.currentName')} {product.current_name}</p>}
+          {product.is_active === false && <span className="badge warning">{tr('catalog.inactiveLabel')}</span>}</div>
+        <span>{tr('analytics.units', { count: product.units, value: num(product.units) })}</span><b>{rubles(product.amount)}</b>
       </div>)}
     </section>
   </>
@@ -81,19 +83,19 @@ export function Operations({ data }: { data: Live }) {
   const [order, select] = useState<Recent>()
   return <>
     <section className="panel">
-      <header className="panel-head"><h2>Последние заказы</h2><Link to="/orders">Все заказы <ArrowRight /></Link></header>
-      {!data.recent_orders.length && <p className="stats-panel">Заказов пока нет</p>}
+      <header className="panel-head"><h2>{tr('orders.recentOrders')}</h2><Link to="/orders">{tr('orders.allOrders')} <ArrowRight /></Link></header>
+      {!data.recent_orders.length && <p className="stats-panel">{tr('orders.noOrdersYet')}</p>}
       {data.recent_orders.map(item => <button key={item.id} className="recent-row" onClick={() => select(item)}>
-        <b>№ {item.order_number}</b>
+        <b>{tr('orders.number', { value: item.order_number })}</b>
         <span>{local(item.created_at, data.timezone, { dateStyle: 'short', timeStyle: 'short' })}</span>
-        <span>{methods[item.fulfillment_type]}</span><Badge status={item.status} /><b>{rubles(item.total)}</b>
+        <span>{tr(methods[item.fulfillment_type])}</span><Badge status={item.status} /><b>{rubles(item.total)}</b>
       </button>)}
     </section>
-    <section className="panel stats-panel"><h2>Стоп-лист</h2>
+    <section className="panel stats-panel"><h2>{tr('analytics.soldOut')}</h2>
       <div className="analytics-pair">
         {(['products', 'modifiers'] as const).map(key => <div key={key}>
           <Link className="line link" to={key === 'products' ? '/products?is_active=true&is_available=false' : '/modifiers'}>
-            {key === 'products' ? 'Блюда' : 'Модификаторы'} · {data.stop_list[key].count}<ArrowRight />
+            {key === 'products' ? tr('navigation.dishes') : tr('navigation.modifiers')} · {num(data.stop_list[key].count)}<ArrowRight />
           </Link>
           {data.stop_list[key].items.map(item => <p key={item.id}>{item.name}</p>)}
         </div>)}
@@ -138,42 +140,41 @@ export function Overview() {
   const summary = data?.summary
   const active = live.data?.active_count
   const showPreset = !data || range.period === 'custom' || (!history.isFetching && !history.error)
-  const formatDay = (day: string) => day.split('-').reverse().join('.')
   return <div className="overview">
     <div className="line dashboard-controls">
       <Picker range={range} apply={apply} />
       <Button className="outline-btn" disabled={live.isFetching || history.isFetching}
-        onClick={() => { live.refetch(); history.refetch() }}><RefreshCw />Обновить</Button>
+        onClick={() => { live.refetch(); history.refetch() }}><RefreshCw />{tr('catalog.refresh')}</Button>
     </div>
     <div className="line period-label">
-      <b>За период{showPreset && ' · ' + presets[range.period]}{data && ' · ' + formatDay(data.period.date_from) +
+      <b>{tr('analytics.selectedPeriod')}{showPreset && ' · ' + tr(presets[range.period])}{data && ' · ' + formatDay(data.period.date_from) +
         (data.period.date_to === data.period.date_from ? '' : ' — ' + formatDay(data.period.date_to))}</b>
       <span>{data?.timezone ?? restaurant?.timezone}
-        {data && (interval(data) ? ' · по ' + local(data.as_of, data.timezone, { timeStyle: 'short' }) : ' · полные дни')}
-        {(history.isFetching || live.isFetching) && ' · обновляем…'}</span>
+        {data && (interval(data) ? tr('analytics.through', { value: local(data.as_of, data.timezone, { timeStyle: 'short' }) }) : tr('analytics.fullDays'))}
+        {(history.isFetching || live.isFetching) && tr('analytics.updating')}</span>
     </div>
-    {history.error && <div role="alert" className="notice danger">За период · {history.error.message}
-      {data && ' Последнее обновление: ' + local(data.as_of, data.timezone, { timeStyle: 'short' })}</div>}
-    {live.error && <div role="alert" className="notice danger">Сейчас · {live.error.message}
-      {live.data && ' Последнее обновление: ' + local(live.data.as_of, live.data.timezone, { timeStyle: 'short' })}</div>}
+    {history.error && <div role="alert" className="notice danger">{tr('analytics.selectedPeriodLabel')} {renderMessage(history.error.message)}
+      {data && tr('analytics.lastUpdated', { value: local(data.as_of, data.timezone, { timeStyle: 'short' }) })}</div>}
+    {live.error && <div role="alert" className="notice danger">{tr('analytics.now')} {renderMessage(live.error.message)}
+      {live.data && tr('analytics.lastUpdated', { value: local(live.data.as_of, live.data.timezone, { timeStyle: 'short' }) })}</div>}
     <div className="metrics">
-      <article className="panel"><p>Создано заказов</p><strong>{summary?.created_count ?? '—'}</strong></article>
-      <article className="panel"><p title="С доставкой, без подтверждения оплаты">Сумма завершённых заказов</p>
+      <article className="panel"><p>{tr('analytics.ordersPlacedLabel')}</p><strong>{summary ? num(summary.created_count) : '—'}</strong></article>
+      <article className="panel"><p title={tr('analytics.includesDeliveryPaymentIsNotVerified')}>{tr('analytics.completedOrderTotal')}</p>
         <strong>{summary ? rubles(summary.completed_amount) : '—'}</strong>
-        {summary && <p>Блюда {rubles(summary.items_amount)} · Доставка {rubles(summary.delivery_amount)}</p>}
+        {summary && <p>{tr('navigation.dishes')} {rubles(summary.items_amount)} {tr('analytics.delivery')} {rubles(summary.delivery_amount)}</p>}
       </article>
-      <article className="panel"><p>Средний чек</p><strong>{average(summary?.average_check ?? null)}</strong>
-        {summary && <p>Завершено заказов: {summary.completed_count}</p>}</article>
-      <Link to="/orders?active_only=true" className="panel"><p>Активные заказы · сейчас</p>
-        <strong>{active ?? '—'} <ArrowRight /></strong></Link>
+      <article className="panel"><p>{tr('analytics.averageOrderValue')}</p><strong>{average(summary?.average_check ?? null)}</strong>
+        {summary && <p>{tr('analytics.completedOrders')} {num(summary.completed_count)}</p>}</article>
+      <Link to="/orders?active_only=true" className="panel"><p>{tr('analytics.activeOrdersNow')}</p>
+        <strong>{active === undefined ? '—' : num(active)} <ArrowRight /></strong></Link>
     </div>
-    {history.isPending && <p role="status">Загрузка аналитики…</p>}
+    {history.isPending && <p role="status">{tr('analytics.loadingAnalytics')}</p>}
     {data && <HistoryPanels key={JSON.stringify(range)} data={data} />}
-    <div className="line period-label"><h2>Сейчас</h2>
+    <div className="line period-label"><h2>{tr('analytics.nowLabel')}</h2>
       {live.data && <span>{live.data.timezone} · {local(live.data.as_of, live.data.timezone, { timeStyle: 'medium' })}</span>}
     </div>
-    {restaurant && <p>{restaurant.name} · Доставка · {restaurant.settings.delivery_enabled ? 'включена' : 'выключена'} · В заведении · {restaurant.settings.dine_in_enabled ? 'включено' : 'выключено'}</p>}
-    {live.isPending && <p role="status">Загрузка текущих данных…</p>}
+    {restaurant && <p>{restaurant.name} {tr('analytics.deliveryLabel')} {restaurant.settings.delivery_enabled ? tr('analytics.enabled') : tr('analytics.disabled')} {tr('analytics.dineIn')} {restaurant.settings.dine_in_enabled ? tr('analytics.enabledLabel') : tr('analytics.disabledLabel')}</p>}
+    {live.isPending && <p role="status">{tr('analytics.loadingLiveData')}</p>}
     {live.data && <Operations data={live.data} />}
   </div>
 }

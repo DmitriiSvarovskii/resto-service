@@ -1,10 +1,11 @@
+import { tr } from '@/i18n'
 import { createContext, useContext, useEffect } from 'react'
 import { useBlocker } from 'react-router-dom'
 
 export const DraftContext = createContext<((dirty: boolean) => void) | null>(null)
 
 export function discard(dirty: boolean) {
-  return !dirty || window.confirm('Закрыть форму и потерять несохранённые изменения?')
+  return !dirty || window.confirm(tr('validation.closeTheFormAndDiscardUnsaved'))
 }
 
 // Only one editable route or modal is mounted in the workspace at a time.

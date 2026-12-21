@@ -17,6 +17,7 @@ from pydantic import (
 
 from app.core.validation import postgres_text
 from app.modules.catalog.schemas import ProductPage as CatalogPage
+from app.modules.localization.schemas import TranslationChanges, TranslationsView
 from app.modules.orders.models import Fulfillment, Status
 from app.modules.orders.schemas import Checkout, HistoryEntry, OrderPage, OrderSummary, OrderView
 from app.modules.orders.transitions import allowed_transitions
@@ -71,6 +72,7 @@ class Patch(Input):
 
 
 class EntryPatch(Patch):
+    translations: TranslationChanges | None = None
     name: Name | None = None
     sort_order: Number | None = None
     is_active: StrictBool | None = None
@@ -139,10 +141,12 @@ class Assignments(Input):
 
 
 class AdminRestaurant(PublicRestaurant):
+    translations: TranslationsView = Field(default_factory=dict)
     timezone: str
 
 
 class RestaurantPatch(Patch):
+    translations: TranslationChanges | None = None
     timezone: Annotated[str, AfterValidator(validate_zone)] | None = None
     nullable = frozenset({"description", "address", "latitude", "longitude", "phone"})
     name: Name | None = None
@@ -170,6 +174,7 @@ class SettingsPatch(Patch):
 
 
 class Entry(BaseModel):
+    translations: TranslationsView = Field(default_factory=dict)
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID

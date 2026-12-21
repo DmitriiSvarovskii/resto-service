@@ -15,6 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.modules.localization.models import Language
 
 
 class Credential(Base):
@@ -28,6 +29,9 @@ class Credential(Base):
     )
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    admin_language_code: Mapped[str | None] = mapped_column(
+        String(35), ForeignKey(Language.code, ondelete="RESTRICT")
+    )
     login: Mapped[str] = mapped_column(String(64), unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     password_version: Mapped[int] = mapped_column(BigInteger, server_default="1")

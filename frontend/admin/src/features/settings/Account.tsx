@@ -1,3 +1,5 @@
+import { tr, renderMessage } from '@/i18n'
+import { Language } from '@/i18n/Language'
 import { useDraft } from '@/hooks/useDraft'
 import { ApiError } from '@/api/http'
 import { useState } from 'react'
@@ -10,8 +12,8 @@ import { exclusive } from '@/utils'
 import { passwordSchema, type PasswordForm } from './password'
 
 const labels = {
-  current_password: 'Текущий пароль', new_password: 'Новый пароль', confirmation: 'Повторите новый пароль',
-}
+  current_password: 'account.currentPassword', new_password: 'account.newPassword', confirmation: 'account.confirmNewPassword',
+} as const
 
 export function Account() {
   const session = useSession()
@@ -30,32 +32,33 @@ export function Account() {
     catch (error) {
       const field = error instanceof ApiError && error.code === 'CURRENT_PASSWORD_INVALID'
         ? 'current_password' : 'root'
-      setError(field, { message: error instanceof ApiError ? error.message : 'Не удалось изменить пароль.' },
+      setError(field, { message: error instanceof ApiError ? error.message : 'account.couldNotChangeYourPassword' },
         { shouldFocus: field !== 'root' })
     }
   })
 
   return <section className="panel account-panel">
-    <header className="panel-head"><div><h2>{user.first_name} {user.last_name}</h2><p>Логин · {user.login}</p></div></header>
+    <header className="panel-head"><div><h2>{user.first_name} {user.last_name}</h2><p>{tr('account.username')} {user.login}</p></div></header>
     <form className="settings-body" noValidate onSubmit={event => { event.preventDefault(); void guard(() => submit(event)) }}>
-      <h2>Смена пароля</h2>
-      <p>Новый пароль должен содержать от 15 до 128 символов. После смены все ваши административные сессии завершатся.</p>
+      <Language account />
+      <h2>{tr('account.changePassword')}</h2>
+      <p>{tr('account.yourNewPasswordMustBe15')}</p>
       {(Object.keys(labels) as (keyof PasswordForm)[]).map(key =>
         <div key={key}>
-          <label htmlFor={key}>{labels[key]}</label>
+          <label htmlFor={key}>{tr(labels[key])}</label>
           <div className="relative">
             <Input id={key} type={visible[key] ? 'text' : 'password'} disabled={isSubmitting}
               autoComplete={key === 'current_password' ? 'current-password' : 'new-password'}
               aria-invalid={!!errors[key]} aria-describedby={errors[key] ? key + '-error' : undefined} {...register(key)} />
-            <button type="button" className="icon eye" aria-label={(visible[key] ? 'Скрыть ' : 'Показать ') + labels[key]}
+            <button type="button" className="icon eye" aria-label={tr(visible[key] ? 'account.hide' : 'account.show', { field: tr(labels[key]).toLowerCase() })}
               onClick={() => show({ ...visible, [key]: !visible[key] })}>
               {visible[key] ? <EyeOff /> : <Eye />}
             </button>
           </div>
-          {errors[key] && <small id={key + '-error'} role="alert">{errors[key]?.message}</small>}
+          {errors[key] && <small id={key + '-error'} role="alert">{renderMessage(errors[key]?.message)}</small>}
         </div>)}
-      {errors.root && <div className="notice danger" role="alert">{errors.root.message}</div>}
-      <Button disabled={isSubmitting}>{isSubmitting ? 'Сохранение…' : 'Изменить пароль'}</Button>
+      {errors.root && <div className="notice danger" role="alert">{renderMessage(errors.root.message)}</div>}
+      <Button disabled={isSubmitting}>{isSubmitting ? tr('catalog.saving') : tr('account.updatePassword')}</Button>
     </form>
   </section>
 }

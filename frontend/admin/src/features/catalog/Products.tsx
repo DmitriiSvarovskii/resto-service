@@ -1,3 +1,5 @@
+import { tr, msg, num } from '@/i18n'
+import { grams } from '@/i18n/format'
 import { ApiError } from '@/api/http'
 import { useSearchParams } from 'react-router-dom'
 import { useState } from 'react'
@@ -48,13 +50,13 @@ export function Products() {
         const updated = await patch<Product>(path, body, item)
         client.setQueriesData<ProductPage>({ queryKey: ['products', 'list'] }, previous =>
           previous && { ...previous, items: previous.items.map(row => row.id === item.id ? updated : row) })
-        notify({ text: updated.name + (updated.is_available ? ' · Доступно для заказа' : ' · В стоп-листе') })
+        notify({ text: msg(updated.is_available ? 'catalog.available' : 'catalog.stopped', { name: updated.name }) })
         await invalidate(client, false)
       } catch (err) {
         if (err instanceof ApiError && (err.uncertain || err.status === 409 || err.status === 404)) {
           void invalidate(client, false)
         }
-        notify({ text: err instanceof ApiError ? err.message : 'Не удалось изменить доступность', error: true })
+        notify({ text: err instanceof ApiError ? err.message : 'catalog.couldNotChangeAvailability', error: true })
       } finally { setPending(undefined) }
     })
   }
@@ -64,58 +66,58 @@ export function Products() {
         event.preventDefault()
         filter({ search: draft.trim() })
       }}>
-        <Input aria-label="Поиск по названию" placeholder="Название блюда" type="search" value={draft}
+        <Input aria-label={tr('catalog.searchByName')} placeholder={tr('catalog.dishName')} type="search" value={draft}
           onChange={event => {
             const value = event.target.value
             if (Array.from(value.trim()).length > 200) return
             setDraft(value)
             if (!value) filter({ search: '' })
           }} />
-        <button className="icon" aria-label="Найти"><Search /></button>
+        <button className="icon" aria-label={tr('catalog.search')}><Search /></button>
       </form>
-      <Button disabled={!rows.length || !!pending} onClick={() => edit({ kind: 'products' })}><Plus />Добавить блюдо</Button>
+      <Button disabled={!rows.length || !!pending} onClick={() => edit({ kind: 'products' })}><Plus />{tr('catalog.addDish')}</Button>
     </div>
     <div className="filters">
-      <select className="field" aria-label="Категория" value={filters.category_id}
+      <select className="field" aria-label={tr('catalog.category')} value={filters.category_id}
         onChange={event => filter({ category_id: event.target.value })}>
-        <option value="">Все категории</option><Options rows={rows} />
+        <option value="">{tr('catalog.allCategories')}</option><Options rows={rows} />
       </select>
-      <select className="field" aria-label="Активность" value={filters.is_active}
+      <select className="field" aria-label={tr('catalog.activity')} value={filters.is_active}
         onChange={event => filter({ is_active: event.target.value })}>
-        <option value="">Любая активность</option><option value="true">Активные</option><option value="false">Неактивные</option>
+        <option value="">{tr('catalog.anyActivity')}</option><option value="true">{tr('catalog.activeLabel')}</option><option value="false">{tr('catalog.inactivePlural')}</option>
       </select>
-      <select className="field" aria-label="Доступность" value={filters.is_available}
+      <select className="field" aria-label={tr('catalog.availability')} value={filters.is_available}
         onChange={event => filter({ is_available: event.target.value })}>
-        <option value="">Любая доступность</option><option value="true">Доступные</option><option value="false">В стоп-листе</option>
+        <option value="">{tr('catalog.anyAvailability')}</option><option value="true">{tr('catalog.availableLabel')}</option><option value="false">{tr('catalog.soldOut')}</option>
       </select>
-      <button className="link" onClick={() => { filter(empty); setDraft('') }}>Сбросить</button>
+      <button className="link" onClick={() => { filter(empty); setDraft('') }}>{tr('catalog.reset')}</button>
       <Button className="outline-btn" disabled={isFetching} onClick={() => { refetch(); categories.refetch() }}>
-        <RefreshCw /> Обновить
+        <RefreshCw /> {tr('catalog.refresh')}
       </Button>
     </div>
     {notice}
     {categories.error || !categories.data ? <State error={categories.error} retry={categories.refetch} /> :
       error || !data ? <State error={error} retry={refetch} /> : <>
-        {!rows.length ? <State text="Сначала создайте категорию меню" /> :
-          !data.items.length ? <State text="Блюда не найдены" /> :
+        {!rows.length ? <State text={tr('catalog.createAMenuCategoryFirst')} /> :
+          !data.items.length ? <State text={tr('catalog.noDishesFound')} /> :
           data.items.map(item => <article key={item.id} className="product-row">
             <div className="dish"><Photo key={item.image_url} url={item.image_url} />
-              <div><b>{item.name}</b><p>{names.get(item.category_id)}{item.weight && ' · ' + item.weight + ' г'}</p></div>
+              <div><b>{item.name}</b><p>{names.get(item.category_id)}{item.weight && ' · ' + grams(item.weight)}</p></div>
             </div>
-            <div><b>{rubles(item.price)}</b><p>Порядок {item.sort_order}</p></div>
-            <span className={'badge ' + (item.is_active ? 'success' : 'warning')}>{item.is_active ? 'Активно' : 'Неактивно'}</span>
+            <div><b>{rubles(item.price)}</b><p>{tr('catalog.sortOrder')} {num(item.sort_order)}</p></div>
+            <span className={'badge ' + (item.is_active ? 'success' : 'warning')}>{item.is_active ? tr('catalog.activeDish') : tr('catalog.inactiveLabel')}</span>
             <div className="catalog-actions">
-              <span>Доступно для заказа</span>
-              <Switch aria-label={'Доступно для заказа · ' + item.name} checked={item.is_available}
+              <span>{tr('catalog.availableToOrder')}</span>
+              <Switch aria-label={tr('catalog.availableToOrderLabel', { value: item.name })} checked={item.is_available}
                 disabled={!!pending} aria-busy={pending === item.id} onCheckedChange={() => toggle(item)} />
-              <button className="icon" disabled={!!pending} title="Изменить" aria-label={'Изменить · ' + item.name}
+              <button className="icon" disabled={!!pending} title={tr('catalog.edit')} aria-label={tr('catalog.editLabel', { value: item.name })}
                 onClick={() => edit({ kind: 'products', item })}><Pencil /></button>
             </div>
           </article>)}
-        {(data.total > 0 || page > 1) && <footer><span>Всего: {data.total}</span>
-          <Button className="outline-btn" disabled={page === 1} onClick={() => setPage(page - 1)}>Назад</Button>
-          {page <= data.total_pages ? page + ' / ' + data.total_pages : 'Нет записей'}
-          <Button className="outline-btn" disabled={page >= data.total_pages} onClick={() => setPage(page + 1)}>Далее</Button>
+        {(data.total > 0 || page > 1) && <footer><span>{tr('catalog.total')} {num(data.total)}</span>
+          <Button className="outline-btn" disabled={page === 1} onClick={() => setPage(page - 1)}>{tr('catalog.back')}</Button>
+          {page <= data.total_pages ? tr('orders.page', { page: num(page), pages: num(data.total_pages) }) : tr('catalog.noEntries')}
+          <Button className="outline-btn" disabled={page >= data.total_pages} onClick={() => setPage(page + 1)}>{tr('catalog.next')}</Button>
         </footer>}
       </>}
     {modal}

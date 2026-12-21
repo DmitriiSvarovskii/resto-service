@@ -1,10 +1,12 @@
+import { locale } from '@/i18n'
+import { money } from '@/i18n/format'
 
 import type { Order, Status } from '@/features/orders/types'
 
 export const presets = {
-  today: 'Сегодня', yesterday: 'Вчера', last_7_days: 'Последние 7 дней',
-  last_30_days: 'Последние 30 дней', month_to_date: 'Текущий месяц', custom: 'Произвольный период',
-}
+  today: 'analytics.today', yesterday: 'analytics.yesterday', last_7_days: 'analytics.last7Days',
+  last_30_days: 'analytics.last30Days', month_to_date: 'analytics.thisMonth', custom: 'analytics.customRange',
+} as const
 export type Range = { period: keyof typeof presets; date_from?: string; date_to?: string }
 interface Snapshot { as_of: string; timezone: string; currency: 'RUB' }
 interface Amounts { completed_amount: string; delivery_amount: string; items_amount: string }
@@ -33,13 +35,12 @@ export interface Live extends Snapshot {
 
 export function average(value: string | null) {
   if (value === null) return '—'
-  const [whole, fraction] = value.split('.')
-  return BigInt(whole).toLocaleString('ru-RU') + (fraction && fraction !== '00' ? ',' + fraction : '') + ' ₽'
+  return money(value)
 }
 
 export function local(iso: string, zone: string, format: Intl.DateTimeFormatOptions) {
   try {
-    return new Date(iso).toLocaleString('ru-RU', { ...format, timeZone: zone })
+    return new Date(iso).toLocaleString(locale(), { ...format, timeZone: zone })
   } catch {
     return new Date(iso).toISOString()
   }

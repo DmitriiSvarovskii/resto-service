@@ -6,6 +6,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, f
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.modules.localization.models import Language
 
 
 class Restaurant(Base):
@@ -18,6 +19,12 @@ class Restaurant(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    default_language_code: Mapped[str] = mapped_column(
+        String(35), ForeignKey(Language.code, ondelete="RESTRICT"), server_default="en"
+    )
+    source_language_code: Mapped[str | None] = mapped_column(
+        String(35), ForeignKey(Language.code, ondelete="RESTRICT")
+    )
     name: Mapped[str] = mapped_column(String(200))
     timezone: Mapped[str] = mapped_column(String(255), server_default="Europe/Moscow")
     description: Mapped[str | None] = mapped_column(String(2000))

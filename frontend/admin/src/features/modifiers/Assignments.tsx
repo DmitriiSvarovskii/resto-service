@@ -1,3 +1,4 @@
+import { tr, renderMessage } from '@/i18n'
 import { ApiError } from '@/api/http'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -44,7 +45,7 @@ export function Assignments({ id, draft, change, busy, pending }: {
         const state = assignmentState(baseline, latest.data?.map(row => row.id), ids)
         if (state === 'current') {
           change(undefined)
-          notify({ text: 'Текущие назначения уже совпадают с выбранными.' })
+          notify({ text: 'modifiers.theCurrentAssignmentsAlreadyMatchYour' })
           return
         }
         if (state === 'conflict') {
@@ -56,63 +57,63 @@ export function Assignments({ id, draft, change, busy, pending }: {
         client.setQueriesData({ queryKey: ['assignments', id], exact: true }, result)
         change(undefined)
         await refresh(client, id)
-        notify({ text: 'Назначения сохранены отдельно от полей блюда.' })
+        notify({ text: 'modifiers.assignmentsSavedSeparatelyFromDishDetails' })
       } catch (error) {
         if (error instanceof ApiError && error.uncertain) void refresh(client, id)
-        notify({ text: error instanceof ApiError ? error.message : 'Не удалось сохранить назначения.', error: true })
+        notify({ text: error instanceof ApiError ? error.message : 'modifiers.couldNotSaveAssignments', error: true })
       } finally { pending(false) }
     })
   }
   const error = assigned.error || catalog.error
   return <section className="assignments">
-    <h3>Модификаторы</h3>
-    <p>Связи сохраняются отдельно. Отвязка не удаляет группу у других блюд.</p>
+    <h3>{tr('navigation.modifiers')}</h3>
+    <p>{tr('modifiers.assignmentsAreSavedSeparatelyUnlinkingA')}</p>
     {error && <button type="button" className="link" onClick={() => { catalog.retry(); assigned.refetch() }}>
-      {error.message} Повторить
+      {renderMessage(error.message)} {tr('navigation.retry')}
     </button>}
-    {catalog.loading || !assigned.data ? <p>Загрузка…</p> :
+    {catalog.loading || !assigned.data ? <p>{tr('navigation.loading')}</p> :
       <fieldset disabled={busy}>
-        {!ids.length && <p>Группы не назначены</p>}
+        {!ids.length && <p>{tr('modifiers.noGroupsAssigned')}</p>}
         {ids.map((key, index) => {
           const group = groups.find(row => row.id === key) ?? assigned.data?.find(row => row.id === key)
           const options = catalog.byGroup.get(key) ?? []
           return <div key={key} className="assigned">
             <details>
-              <summary>{group ? <Summary group={group} options={options} /> : 'Группа недоступна'}</summary>
-              {!options.length && <p>Вариантов пока нет</p>}
+              <summary>{group ? <Summary group={group} options={options} /> : tr('modifiers.groupUnavailable')}</summary>
+              {!options.length && <p>{tr('modifiers.noOptionsYet')}</p>}
               {options.map(option => <p key={option.id}>{option.name} · {delta(option.price_delta)}
-                {!option.is_active && ' · Неактивно'}{!option.is_available && ' · В стоп-листе'}</p>)}
+                {!option.is_active && tr('modifiers.inactive')}{!option.is_available && tr('modifiers.soldOut')}</p>)}
             </details>
             <div className="catalog-actions">
-              <button className="icon" type="button" disabled={!index} aria-label="Выше"
+              <button className="icon" type="button" disabled={!index} aria-label={tr('modifiers.moveUp')}
                 onClick={() => update(move(ids, index, -1))}><ArrowUp /></button>
-              <button className="icon" type="button" disabled={index === ids.length - 1} aria-label="Ниже"
+              <button className="icon" type="button" disabled={index === ids.length - 1} aria-label={tr('modifiers.moveDown')}
                 onClick={() => update(move(ids, index, 1))}><ArrowDown /></button>
-              <button className="icon" type="button" aria-label={'Отвязать · ' + group?.name} title="Отвязать"
+              <button className="icon" type="button" aria-label={tr('catalog.unlink', { value: group?.name ?? '' })} title={tr('catalog.unlinkLabel')}
                 onClick={() => update(ids.filter(value => value !== key))}><Unlink /></button>
             </div>
           </div>
         })}
         {choices.length && ids.length < 256 ? <div className="link-controls">
-          <select className="field" aria-label="Группа модификаторов" value={choice}
+          <select className="field" aria-label={tr('modifiers.modifierGroup')} value={choice}
             onChange={event => choose(event.target.value)}>
-            <option value="">Выберите группу</option>
+            <option value="">{tr('modifiers.selectAGroup')}</option>
             {choices.map(group => <option key={group.id} value={group.id}>
-              {group.name}{!group.is_active && ' · Неактивна'}
+              {group.name}{!group.is_active && tr('modifiers.inactiveLabel')}
             </option>)}
           </select>
           <Button type="button" className="outline-btn" disabled={!choices.some(row => row.id === choice)}
-            onClick={() => { update([...ids, choice]); choose('') }}><Plus />Добавить группу</Button>
-        </div> : <p>{ids.length >= 256 ? 'Назначено 256 групп' : groups.length ? 'Все группы назначены' : 'Создайте группу в разделе «Модификаторы»'}</p>}
+            onClick={() => { update([...ids, choice]); choose('') }}><Plus />{tr('modifiers.addGroup')}</Button>
+        </div> : <p>{ids.length >= 256 ? tr('modifiers.256GroupsAssigned') : groups.length ? tr('modifiers.allGroupsAssigned') : tr('modifiers.createAGroupInModifiers')}</p>}
       </fieldset>}
-    {notice && <div role={notice.error ? 'alert' : 'status'} className={'notice ' + (notice.error ? 'danger' : 'success')}>{notice.text}</div>}
-    {draft && <p>Сохраните назначения или сбросьте изменения перед сохранением блюда.</p>}
+    {notice && <div role={notice.error ? 'alert' : 'status'} className={'notice ' + (notice.error ? 'danger' : 'success')}>{renderMessage(notice.text)}</div>}
+    {draft && <p>{tr('modifiers.saveOrResetAssignmentsBeforeSaving')}</p>}
     {draft && <div className="link-controls">
       <Button type="button" disabled={busy || !!error || catalog.loading || !assigned.data}
-        onClick={save}>{busy ? 'Сохранение…' : 'Сохранить назначения'}</Button>
+        onClick={save}>{busy ? tr('catalog.saving') : tr('modifiers.saveAssignments')}</Button>
       <button type="button" className="link" disabled={busy} onClick={() => {
-        if (window.confirm('Отменить изменения назначений?')) { change(undefined); notify(undefined) }
-      }}>Сбросить изменения</button>
+        if (window.confirm(tr('modifiers.discardAssignmentChanges'))) { change(undefined); notify(undefined) }
+      }}>{tr('modifiers.resetChanges')}</button>
     </div>}
   </section>
 }

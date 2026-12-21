@@ -1,3 +1,4 @@
+import { tr, renderMessage, type Key } from '@/i18n'
 import { useState } from 'react'
 import { useDraft } from '@/hooks/useDraft'
 import { ApiError } from '@/api/http'
@@ -12,27 +13,27 @@ import { Controls, Message, type Notice } from './Controls'
 
 const cards = {
   info: {
-    title: 'Информация о ресторане',
-    help: 'Телефон укажите в международном формате.',
-    labels: { name: 'Название ресторана', address: 'Адрес', phone: 'Контактный телефон',
-      description: 'Описание' },
+    title: 'settings.restaurantInformation',
+    help: 'settings.enterThePhoneNumberInInternational',
+    labels: { name: 'settings.restaurantName', address: 'settings.address', phone: 'settings.contactNumber',
+      description: 'catalog.description' },
   },
   delivery: {
-    title: 'Доставка',
-    help: 'Доставка добавляется к стоимости блюд. Минимум проверяется до добавления доставки и только для заказов на доставку.',
-    labels: { delivery_fee: 'Стоимость доставки, ₽', minimum_delivery_order_amount: 'Минимальная сумма заказа, ₽' },
+    title: 'method.DELIVERY',
+    help: 'settings.deliveryIsAddedToTheCost',
+    labels: { delivery_fee: 'settings.deliveryFee', minimum_delivery_order_amount: 'settings.minimumOrderAmount' },
   },
   cancellation: {
-    title: 'Время на отмену заказа клиентом',
-    help: 'Настройка определяет время, в течение которого клиент может самостоятельно отменить заказ при допустимом статусе. Срок фиксируется при создании заказа. Изменения действуют только для новых заказов.',
-    labels: { minutes: 'Время на отмену, мин' },
+    title: 'settings.customerCancellationWindow',
+    help: 'settings.customersCanCancelWithinThisWindow',
+    labels: { minutes: 'settings.cancellationWindowMin' },
   },
   cart: {
-    title: 'Ограничения корзины',
-    help: 'Три одинаковых блюда с одинаковыми модификаторами занимают одну позицию и составляют три единицы товара. Корзины не очищаются.',
-    labels: { max_cart_items: 'Максимальное количество позиций', max_cart_units: 'Максимальное количество единиц товара' },
+    title: 'settings.cartLimits',
+    help: 'settings.threeIdenticalDishesWithTheSame',
+    labels: { max_cart_items: 'settings.maximumCartLines', max_cart_units: 'settings.maximumUnits' },
   },
-}
+} as const
 type Draft = { original: Restaurant; values: Record<string, string> }
 
 function Card({ block, restaurant, draft, change }: {
@@ -71,24 +72,24 @@ function Card({ block, restaurant, draft, change }: {
       try {
         await save({ block, body, before: source })
         change()
-        notify({ text: 'Изменения сохранены' })
+        notify({ text: 'settings.changesSaved' })
       } catch (error) {
         if (error instanceof ApiError && error.code === 'INVALID_COORDINATES') {
           show({ latitude: error.message })
         }
         const phone = error instanceof ApiError && error.status === 422 && 'phone' in body
-        if (phone && Object.keys(body).length === 1) show({ phone: 'Проверьте номер телефона.' })
-        notify({ error: true, text: phone ? 'Проверьте данные, включая международный номер телефона.' :
-          error instanceof ApiError ? error.message : 'Не удалось сохранить изменения.' })
+        if (phone && Object.keys(body).length === 1) show({ phone: 'settings.checkThePhoneNumber' })
+        notify({ error: true, text: phone ? 'settings.checkTheDetailsIncludingTheInternational' :
+          error instanceof ApiError ? error.message : 'catalog.couldNotSaveChanges' })
       } finally { setSaving(false) }
     })
   }
   return <section className={'panel settings-' + block}>
-    <header className="panel-head"><h2>{title}</h2>
-      {block === 'info' && <span className="badge primary">Валюта · {restaurant.currency}</span>}
+    <header className="panel-head"><h2>{tr(title)}</h2>
+      {block === 'info' && <span className="badge primary">{tr('settings.currency')} {restaurant.currency}</span>}
     </header>
     <form className="settings-body" noValidate onSubmit={event => { event.preventDefault(); void submit() }}>
-      <p>{help}</p>
+      <p>{tr(help)}</p>
       {block === 'cancellation' && legacyDuration(restaurant.settings.cancellation_timeout_seconds) &&
         <p className="notice warning">{legacyDuration(restaurant.settings.cancellation_timeout_seconds)}</p>}
       <div className="settings-fields">
@@ -98,11 +99,11 @@ function Card({ block, restaurant, draft, change }: {
             'aria-describedby': errors[key] ? key + '-error' : undefined,
             onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => update({ [key]: event.target.value }),
           }
-          return <label key={key}>{label}
+          return <label key={key}>{tr(label as Key)}
             {key === 'description' ? <textarea className="field" {...props} /> :
               <Input inputMode={block !== 'info' ? 'numeric' : key === 'phone' ? 'tel' : 'text'}
                 {...(block === 'cancellation' ? { type: 'number', min: 0, max: 35791394, step: 1 } : {})} {...props} />}
-            {errors[key] && <small id={key + '-error'} role="alert">{errors[key]}</small>}
+            {errors[key] && <small id={key + '-error'} role="alert">{renderMessage(errors[key])}</small>}
           </label>
         })}
       </div>
@@ -113,8 +114,8 @@ function Card({ block, restaurant, draft, change }: {
       <Message notice={notice} />
       <div className="line">
         <Button type="button" className="outline-btn" disabled={!draft || saving}
-          onClick={() => { change(); show({}); notify(undefined) }}>Сбросить</Button>
-        <Button disabled={!draft || pending}>{saving ? 'Сохранение…' : 'Сохранить'}</Button>
+          onClick={() => { change(); show({}); notify(undefined) }}>{tr('catalog.reset')}</Button>
+        <Button disabled={!draft || pending}>{saving ? tr('catalog.saving') : tr('catalog.save')}</Button>
       </div>
     </form>
   </section>
@@ -130,7 +131,7 @@ export function RestaurantSettings() {
   const card = (block: Block) => <Card block={block} restaurant={data} draft={drafts[block]}
     change={draft => setDrafts(previous => ({ ...previous, [block]: draft }))} />
   return <div className="settings-grid">
-    {error && <button className="link" role="alert" onClick={() => refetch()}>Не удалось обновить настройки. Повторить</button>}
+    {error && <button className="link" role="alert" onClick={() => refetch()}>{tr('settings.couldNotRefreshSettingsRetry')}</button>}
     {card('info')}
     <Controls restaurant={data} />
     {card('delivery')}

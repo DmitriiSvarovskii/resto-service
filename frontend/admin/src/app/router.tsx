@@ -1,3 +1,6 @@
+import { tr } from '@/i18n'
+import { Language } from '@/i18n/Language'
+import { useTranslation } from 'react-i18next'
 import { DraftContext } from '@/hooks/useDraft'
 import { Activity, Component, lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
@@ -26,16 +29,16 @@ class SectionBoundary extends Component<{ children: ReactNode }, { failed: boole
 
   render() {
     // React.lazy caches a rejected import. Reload the document on explicit retry.
-    if (this.state.failed) return <State error={new Error('Не удалось открыть раздел.')}
+    if (this.state.failed) return <State error={new Error('navigation.couldNotOpenThisSection')}
       retry={() => window.location.reload()} />
     return <Suspense fallback={<State />}>{this.props.children}</Suspense>
   }
 }
 
 const sections = [
-  ['/', 'Обзор', LayoutDashboard], ['/orders', 'Заказы', ClipboardList],
-  ['/categories', 'Категории', Layers], ['/products', 'Блюда', Utensils],
-  ['/modifiers', 'Модификаторы', SlidersHorizontal], ['/settings', 'Настройки ресторана', Settings],
+  ['/', 'navigation.overview', LayoutDashboard], ['/orders', 'navigation.orders', ClipboardList],
+  ['/categories', 'navigation.categories', Layers], ['/products', 'navigation.dishes', Utensils],
+  ['/modifiers', 'navigation.modifiers', SlidersHorizontal], ['/settings', 'navigation.restaurantSettings', Settings],
 ] as const
 
 function Sidebar({ close, dirty }: { close?: () => void; dirty: boolean }) {
@@ -44,25 +47,26 @@ function Sidebar({ close, dirty }: { close?: () => void; dirty: boolean }) {
   if (!session || session instanceof Error) return null
   const { user } = session
   async function exit() {
-    if (dirty && !window.confirm('Выйти и потерять несохранённые изменения?')) return
+    if (dirty && !window.confirm(tr('navigation.signOutAndDiscardUnsavedChanges'))) return
     await logout()
   }
   return <aside className="sidebar">
     <Link to="/" className="brand" onClick={close}><span className="tile"><Utensils /></span>
-      <div>Resto Service<small>Администрирование</small></div></Link>
-    <div className="restaurant"><Store />{restaurant.data?.name ?? (restaurant.error ? 'Ошибка загрузки' : 'Загрузка…')}</div>
+      <div>Resto Service<small>{tr('navigation.administration')}</small></div></Link>
+    <div className="restaurant"><Store />{restaurant.data?.name ?? (restaurant.error ? tr('navigation.failedToLoad') : tr('navigation.loading'))}</div>
     <nav>{sections.map(([path, title, Icon]) =>
-      <NavLink key={path} to={path} end onClick={close}><Icon />{title}</NavLink>)}</nav>
+      <NavLink key={path} to={path} end onClick={close}><Icon />{tr(title)}</NavLink>)}</nav>
     <div className="profile">
       <span className="tile">{user.first_name[0]}</span>
       <div><b>{user.first_name} {user.last_name}</b><p>{user.login}</p>
-        <Link className="link" to="/account" onClick={close}>Настройки аккаунта</Link></div>
-      <button className="icon" aria-label="Выйти" title="Выйти" onClick={exit}><LogOut /></button>
+        <Link className="link" to="/account" onClick={close}>{tr('navigation.accountSettings')}</Link></div>
+      <button className="icon" aria-label={tr('navigation.signOut')} title={tr('navigation.signOut')} onClick={exit}><LogOut /></button>
     </div>
   </aside>
 }
 
 export function Router() {
+  useTranslation()
   const state = useSession()
   const location = useLocation()
   if (state instanceof LogoutPending) return <State error={state} retry={logout} />
@@ -72,9 +76,9 @@ export function Router() {
   const paused = !!state.paused
   return <>
     {paused && <div className="state" role="alert">
-      Не удалось проверить сессию. Данные временно скрыты.
-      <Button className="outline-btn" onClick={() => sync()}>Повторить</Button>
-      <Button className="outline-btn" onClick={() => logout()}>Выйти</Button>
+      {tr('navigation.couldNotVerifyYourSessionYour')}
+      <Button className="outline-btn" onClick={() => sync()}>{tr('navigation.retry')}</Button>
+      <Button className="outline-btn" onClick={() => logout()}>{tr('navigation.signOut')}</Button>
     </div>}
     {!(paused && /^\/account\/*$/i.test(location.pathname)) && <Activity key={state.user.id} mode={paused ? 'hidden' : 'visible'}>
       <Workspace />
@@ -89,15 +93,16 @@ function Workspace() {
   const current = sections.find(([path]) => path === (location.pathname.replace(/\/+$/, '').toLowerCase() || '/'))
   return <>
     <div className="desktop"><Sidebar dirty={dirty} /></div>
-    {open && <Modal drawer title="Навигация" close={() => setOpen(false)}>
+    {open && <Modal drawer title={tr('navigation.navigation')} close={() => setOpen(false)}>
       <Sidebar dirty={dirty} close={() => setOpen(false)} />
     </Modal>}
     <main className="workspace">
       <div className="content">
         <header className="page-head">
-          <button className="icon menu" aria-label="Открыть меню" onClick={() => setOpen(true)}><Menu /></button>
+          <button className="icon menu" aria-label={tr('navigation.openMenu')} onClick={() => setOpen(true)}><Menu /></button>
           <h1>{location.pathname.replace(/\/+$/, '').toLowerCase() === '/account'
-            ? 'Настройки аккаунта' : current?.[1] ?? '404 · Страница не найдена'}</h1>
+            ? tr('navigation.accountSettings') : current ? tr(current[1]) : tr('navigation.404PageNotFound')}</h1>
+          <Language />
           <HeaderOrders />
         </header>
         <DraftContext.Provider value={setDirty}>
@@ -110,7 +115,7 @@ function Workspace() {
               <Route path="/modifiers" element={<Modifiers />} />
               <Route path="/settings" element={<RestaurantSettings />} />
               <Route path="/account" element={<Account />} />
-              <Route path="*" element={<Button asChild><Link to="/">Вернуться к обзору</Link></Button>} />
+              <Route path="*" element={<Button asChild><Link to="/">{tr('navigation.backToOverview')}</Link></Button>} />
             </Routes>
           </SectionBoundary>
         </DraftContext.Provider>

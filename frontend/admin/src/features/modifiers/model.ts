@@ -1,3 +1,4 @@
+import { tr, num } from '@/i18n'
 import type { QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { integer, text } from '@/features/catalog/model'
@@ -22,27 +23,27 @@ export interface Modifier extends Entry {
 export type Editor = { kind: 'groups'; item?: Group } | { kind: 'modifiers'; group: Group; item?: Modifier }
 
 export function limits(min: number, max: number) {
-  if (!max) return 'Необязательная · выбор отключён'
-  if (!min) return 'Необязательная · до ' + max
-  return 'Обязательная · ' + (min === max ? 'ровно ' + min : 'от ' + min + ' до ' + max)
+  if (!max) return tr('modifiers.optionalSelectionDisabled')
+  if (!min) return tr('modifiers.upTo', { max: num(max) })
+  return min === max ? tr('modifiers.exact', { min: num(min) }) : tr('modifiers.range', { min: num(min), max: num(max) })
 }
 
 export function delta(price: string) {
   return (/^0+(?:\.0+)?$/.test(price) ? '' : '+') + rubles(price)
 }
 
-const count = z.string().refine(value => integer(value), 'Целое число от 0 до 2 147 483 647')
+const count = z.string().refine(value => integer(value), 'validation.enterAWholeNumberFrom0')
 export const schema = z.object({
-  name: text(200).refine(Boolean, 'Введите название'),
+  name: text(200).refine(Boolean, 'validation.enterAName'),
   description: text(2000),
   sort_order: count,
   min_selections: count,
   max_selections: count,
-  price_delta: z.string().refine(value => integer(value, 0, 1000000), 'От 0 до 1 000 000 ₽, целые рубли'),
+  price_delta: z.string().refine(value => integer(value, 0, 1000000), 'validation.enterWholeRublesFrom0To'),
   is_active: z.boolean(),
   is_available: z.boolean(),
 }).refine(value => !(Number(value.min_selections) > Number(value.max_selections)), {
-  path: ['max_selections'], message: 'Максимум не может быть меньше минимума',
+  path: ['max_selections'], message: 'modifiers.maximumCannotBeLessThanMinimum',
 })
 export type Values = z.infer<typeof schema>
 
@@ -89,7 +90,7 @@ export function assignmentState(baseline: string | undefined, latest: string[] |
 }
 
 export function assignment(id: string, ids: string[]) {
-  if (new Set(ids).size !== ids.length || ids.length > 256) throw new Error('Допустимо до 256 разных групп.')
+  if (new Set(ids).size !== ids.length || ids.length > 256) throw new Error('modifiers.selectUpTo256DistinctGroups')
   return { path: '/products/' + id + '/modifier-groups', body: { modifier_group_ids: ids } }
 }
 

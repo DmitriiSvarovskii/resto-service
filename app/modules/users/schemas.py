@@ -26,6 +26,7 @@ class Profile(BaseModel):
     phone: str | None
     role: Role
     is_active: bool
+    client_language_code: str | None
 
 
 class ProfileUpdate(BaseModel):

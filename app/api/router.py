@@ -1,5 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from app.api.dependencies import localized
 from app.core.errors import ErrorResponse
 from app.modules.admin import router as admin
 from app.modules.admin_auth import router as admin_auth
@@ -19,9 +20,11 @@ def errors(*statuses: int) -> dict[int | str, dict[str, object]]:
 api_router = APIRouter(responses=errors(400, 413, 422, 500, 503))
 api_router.include_router(auth.router, responses=errors(401, 403))
 api_router.include_router(users.router, responses=errors(401, 403))
-api_router.include_router(restaurants.router)
-api_router.include_router(catalog.router, responses=errors(404))
-api_router.include_router(cart.router, responses=errors(401, 403, 404, 409))
+api_router.include_router(restaurants.router, dependencies=[Depends(localized)])
+api_router.include_router(catalog.router, dependencies=[Depends(localized)], responses=errors(404))
+api_router.include_router(
+    cart.router, dependencies=[Depends(localized)], responses=errors(401, 403, 404, 409)
+)
 api_router.include_router(orders.router, responses=errors(401, 403, 404, 409))
 api_router.include_router(admin_auth.router, responses=errors(401, 403, 415, 429))
 api_router.include_router(admin.router, responses=errors(401, 403, 404, 409))

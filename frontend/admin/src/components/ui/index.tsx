@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { ComponentProps, ReactNode } from 'react'
 import { Slot } from '@radix-ui/react-slot'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -27,7 +28,7 @@ export function Modal({ title, children, close, drawer = false }: {
       <Dialog.Content className={drawer ? 'drawer' : 'modal'} aria-describedby={undefined}>
         <header className={drawer ? 'drawer-title' : 'panel-head'}>
           <Dialog.Title className={drawer ? 'sr-only' : ''}>{title}</Dialog.Title>
-          <Dialog.Close aria-label="Закрыть" className="icon"><X /></Dialog.Close>
+          <Dialog.Close aria-label={tr('navigation.close')} className="icon"><X /></Dialog.Close>
         </header>
         {children}
       </Dialog.Content>

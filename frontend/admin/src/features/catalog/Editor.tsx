@@ -1,3 +1,4 @@
+import { tr, renderMessage } from '@/i18n'
 import { ApiError } from '@/api/http'
 import { discard, useDraft } from '@/hooks/useDraft'
 import { useEffect, useState } from 'react'
@@ -15,15 +16,15 @@ import { initial, invalidate, photoUrl, request, schema, tree, type Category, ty
 export function Photo({ url }: { url: string | null }) {
   const [failed, setFailed] = useState('')
   return url && photoUrl(url) && url !== failed
-    ? <img className="catalog-photo" alt="Фото" loading="lazy" referrerPolicy="no-referrer"
+    ? <img className="catalog-photo" alt={tr('catalog.photo')} loading="lazy" referrerPolicy="no-referrer"
         src={url} onError={() => setFailed(url)} />
-    : <span className="catalog-photo" title={url ? 'Изображение недоступно' : 'Нет фотографии'}><ImageOff /></span>
+    : <span className="catalog-photo" title={url ? tr('catalog.imageUnavailable') : tr('catalog.noPhoto')}><ImageOff /></span>
 }
 
 export function Options({ rows, exclude }: { rows: Category[]; exclude?: string }) {
   return tree(rows, undefined, exclude).map(({ row, depth }) =>
     <option key={row.id} value={row.id}>
-      {'— '.repeat(Math.min(depth, 5))}{depth > 5 && '[' + (depth + 1) + '] '}{row.name}{!row.is_active && ' (неактивна)'}
+      {'— '.repeat(Math.min(depth, 5))}{depth > 5 && '[' + (depth + 1) + '] '}{row.name}{!row.is_active && tr('catalog.inactiveOption')}
     </option>)
 }
 
@@ -40,8 +41,8 @@ export function CatalogEditor({ editor, rows, close, saved }: {
   editor: Editor; rows: Category[]; close: () => void; saved: () => void
 }) {
   const product = editor.kind === 'products'
-  const title = editor.item ? (product ? 'Изменить блюдо' : 'Изменить категорию')
-    : (product ? 'Добавить блюдо' : 'Добавить категорию')
+  const title = editor.item ? (product ? tr('catalog.editDish') : tr('catalog.editCategory'))
+    : (product ? tr('catalog.addDish') : tr('catalog.addCategory'))
   const client = useQueryClient()
   const [guard] = useState(exclusive)
   const [draft, change] = useState<string[]>()
@@ -61,13 +62,13 @@ export function CatalogEditor({ editor, rows, close, saved }: {
     if (linkBusy || draft) return
     if (values.category && !tree(rows, undefined, product ? undefined : editor.item?.id)
       .some(({ row }) => row.id === values.category)) {
-      setError('category', { message: 'Категория больше недоступна. Выберите другую.' })
+      setError('category', { message: 'catalog.thisCategoryIsNoLongerAvailable' })
       return
     }
     const { method, path, body } = request(editor, values)
     if (!Object.keys(body).length) { close(); return }
     if (!product && editor.item?.is_active && !values.is_active &&
-      !window.confirm('Деактивировать категорию? Вся ветка и её блюда исчезнут из клиентского каталога. Собственные настройки подкатегорий и блюд сохранятся.')) return
+      !window.confirm(tr('catalog.deactivateThisCategoryAllItsSubcategories'))) return
     setBusy(true)
     try {
       await write(method, path, body, editor.item)
@@ -78,12 +79,12 @@ export function CatalogEditor({ editor, rows, close, saved }: {
         void invalidate(client, !product)
       }
       const field = error instanceof ApiError && error.code === 'CATEGORY_CYCLE' ? 'category' : 'root'
-      setError(field, { message: error instanceof ApiError ? error.message : 'Не удалось сохранить изменения.' })
+      setError(field, { message: error instanceof ApiError ? error.message : 'catalog.couldNotSaveChanges' })
     } finally { setBusy(false) }
   })
 
   function issue(field: keyof Values) {
-    return errors[field] && <small role="alert">{errors[field]?.message}</small>
+    return errors[field] && <small role="alert">{renderMessage(errors[field]?.message)}</small>
   }
   function toggle(field: 'is_active' | 'is_available', label: string) {
     return <div className="line">{label}<Switch type="button" aria-label={label} checked={watch(field)}
@@ -92,34 +93,34 @@ export function CatalogEditor({ editor, rows, close, saved }: {
   return <Modal title={title} close={dismiss}>
     <form onSubmit={event => { event.preventDefault(); void guard(() => submit(event)) }} noValidate>
       <fieldset disabled={busy} className="catalog-form">
-        <label>Название<Input {...register('name')} />{issue('name')}</label>
-        <label>{product ? 'Категория' : 'Родительская категория'}
+        <label>{tr('catalog.name')}<Input {...register('name')} />{issue('name')}</label>
+        <label>{product ? tr('catalog.category') : tr('catalog.parentCategory')}
           <select className="field" {...register('category')}>
-            <option value="">{product ? 'Выберите категорию' : 'Без родителя'}</option>
+            <option value="">{product ? tr('catalog.selectACategory') : tr('catalog.noParent')}</option>
             <Options rows={rows} exclude={product ? undefined : editor.item?.id} />
           </select>{issue('category')}
         </label>
-        <label>Описание<textarea className="field" {...register('description')} />{issue('description')}</label>
+        <label>{tr('catalog.description')}<textarea className="field" {...register('description')} />{issue('description')}</label>
         {product && <div className="grid grid-cols-2 gap-3">
-          <label>Цена, ₽<Input inputMode="numeric" {...register('price')} />{issue('price')}</label>
-          <label>Вес, г<Input inputMode="numeric" {...register('weight')} />{issue('weight')}</label>
+          <label>{tr('catalog.price')}<Input inputMode="numeric" {...register('price')} />{issue('price')}</label>
+          <label>{tr('catalog.weightG')}<Input inputMode="numeric" {...register('weight')} />{issue('weight')}</label>
         </div>}
         <div className="flex items-center gap-3">
           <Preview url={watch('image_url').trim()} />
-          <label className="flex-1 min-w-0">URL фотографии
+          <label className="flex-1 min-w-0">{tr('catalog.photoURL')}
             <Input placeholder="https://" type="url" {...register('image_url')} />{issue('image_url')}
           </label>
         </div>
-        <label>Порядок отображения<Input inputMode="numeric" {...register('sort_order')} />{issue('sort_order')}</label>
-        {toggle('is_active', product ? 'Активно' : 'Активна')}
-        {product && toggle('is_available', 'Доступно для заказа')}
+        <label>{tr('catalog.displayOrder')}<Input inputMode="numeric" {...register('sort_order')} />{issue('sort_order')}</label>
+        {toggle('is_active', product ? tr('catalog.activeDish') : tr('catalog.active'))}
+        {product && toggle('is_available', tr('catalog.availableToOrder'))}
         {product && (editor.item
           ? <Assignments id={editor.item.id} draft={draft} change={change} busy={linkBusy} pending={pending} />
-          : <p>Для назначения модификаторов сначала сохраните блюдо, затем откройте его для редактирования.</p>)}
-        {errors.root && <div role="alert" className="notice danger">{errors.root.message}</div>}
+          : <p>{tr('catalog.saveTheDishAndReopenIt')}</p>)}
+        {errors.root && <div role="alert" className="notice danger">{renderMessage(errors.root.message)}</div>}
         <div className="line">
-          <Button type="button" className="outline-btn" onClick={dismiss}>Отмена</Button>
-          <Button type="submit" disabled={busy || linkBusy || !!draft}>{busy ? 'Сохранение…' : product && editor.item ? 'Сохранить блюдо' : 'Сохранить'}</Button>
+          <Button type="button" className="outline-btn" onClick={dismiss}>{tr('catalog.cancel')}</Button>
+          <Button type="submit" disabled={busy || linkBusy || !!draft}>{busy ? tr('catalog.saving') : product && editor.item ? tr('catalog.saveDish') : tr('catalog.save')}</Button>
         </div>
       </fieldset>
     </form>

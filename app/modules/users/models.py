@@ -2,10 +2,11 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Enum, String, func, true
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Enum, ForeignKey, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.modules.localization.models import Language
 
 
 class Role(StrEnum):
@@ -21,6 +22,9 @@ class User(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    client_language_code: Mapped[str | None] = mapped_column(
+        String(35), ForeignKey(Language.code, ondelete="RESTRICT")
+    )
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     first_name: Mapped[str] = mapped_column(String(256))
     last_name: Mapped[str | None] = mapped_column(String(256))

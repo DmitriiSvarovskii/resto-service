@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.catalog import repository
-from app.modules.catalog.models import Product
+from app.modules.catalog.models import Category, Modifier, ModifierGroup, Product
 from app.modules.catalog.schemas import (
     CategoryView,
     GroupView,
@@ -16,11 +16,14 @@ from app.modules.catalog.schemas import (
     ProductPage,
     ProductView,
 )
+from app.modules.localization.repository import localize
 
 
 async def categories(session: AsyncSession, restaurant_id: UUID) -> list[CategoryView]:
     rows = await repository.categories(session, restaurant_id)
-    return [CategoryView.model_validate(row) for row in rows]
+    views = [CategoryView.model_validate(row) for row in rows]
+    await localize(session, restaurant_id, Category, views)
+    return views
 
 
 async def category(session: AsyncSession, restaurant_id: UUID, category_id: UUID) -> CategoryView:
@@ -31,7 +34,7 @@ async def category(session: AsyncSession, restaurant_id: UUID, category_id: UUID
 
 
 async def cards(
-    session: AsyncSession, restaurant_id: UUID, rows: Sequence[Product]
+    session: AsyncSession, restaurant_id: UUID, rows: Sequence[Product], *, translate: bool = True
 ) -> list[ProductView]:
     items = {row.id: ProductView.model_validate(row) for row in rows}
     if not items:
@@ -43,12 +46,19 @@ async def cards(
             attached.append(GroupView.model_validate(group))
         if modifier is not None:
             attached[-1].modifiers.append(ModifierView.model_validate(modifier))
+    if translate:
+        groups = [group for item in items.values() for group in item.modifier_groups]
+        modifiers = [option for group in groups for option in group.modifiers]
+        await localize(session, restaurant_id, Product, items.values())
+        await localize(session, restaurant_id, ModifierGroup, groups)
+        await localize(session, restaurant_id, Modifier, modifiers)
     return list(items.values())
 
 
 async def menu(session: AsyncSession, restaurant_id: UUID) -> Menu:
     rows = await repository.categories(session, restaurant_id)
     nodes = {row.id: MenuCategory.model_validate(row) for row in rows}
+    await localize(session, restaurant_id, Category, nodes.values())
     roots: list[MenuCategory] = []
     for node in nodes.values():
         if node.parent_id is None:
@@ -62,12 +72,14 @@ async def menu(session: AsyncSession, restaurant_id: UUID) -> Menu:
     return Menu(categories=roots)
 
 
-async def product(session: AsyncSession, restaurant_id: UUID, product_id: UUID) -> ProductView:
+async def product(
+    session: AsyncSession, restaurant_id: UUID, product_id: UUID, *, translate: bool = True
+) -> ProductView:
     query = repository.products(restaurant_id).where(Product.id == product_id)
     row = await session.scalar(query)
     if row is None:
         raise AppError(404, "PRODUCT_NOT_FOUND", "Товар не найден")
-    return (await cards(session, restaurant_id, [row]))[0]
+    return (await cards(session, restaurant_id, [row], translate=translate))[0]
 
 
 async def page_products(

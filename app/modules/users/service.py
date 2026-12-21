@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.modules.localization.service import preference
 from app.modules.users.models import Role, User
 from app.modules.users.repository import by_id, upsert_user
 from app.modules.users.schemas import ProfileUpdate, TelegramUser
@@ -33,5 +34,11 @@ def require_admin(user: User) -> User:
 
 async def update_phone(session: AsyncSession, user: User, data: ProfileUpdate) -> User:
     user.phone = data.phone
+    await session.commit()
+    return user
+
+
+async def update_language(session: AsyncSession, user: User, code: str | None) -> User:
+    user.client_language_code = await preference(session, code)
     await session.commit()
     return user

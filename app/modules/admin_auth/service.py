@@ -21,6 +21,7 @@ from app.modules.admin_auth.security import (
     issue,
     matches,
 )
+from app.modules.localization.service import preference
 
 
 @dataclass(repr=False)
@@ -37,6 +38,7 @@ def profile(account: repo.Account, expires: datetime) -> SessionView:
         user=AdminProfile(
             id=user.id,
             login=account.credential.login,
+            admin_language_code=account.credential.admin_language_code,
             first_name=user.first_name,
             last_name=user.last_name,
         ),
@@ -183,3 +185,13 @@ async def change_password(
     await repo.account(db, identity, lock=True)
     await repo.reset(db, locked[1], replacement)
     await db.commit()
+
+
+async def language(db: AsyncSession, identity: Identity, code: str | None) -> SessionView:
+    if await repo.locked_user(db, identity.uid) is None:
+        raise invalid()
+    account = await repo.account(db, identity, lock=True)
+    account.credential.admin_language_code = await preference(db, code)
+    result = profile(account, identity.expires)
+    await db.commit()
+    return result

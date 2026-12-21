@@ -1,9 +1,11 @@
+import { locale } from '@/i18n'
+import { money } from '@/i18n/format'
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
 export const cn = (...args: ClassValue[]) => twMerge(clsx(args))
-export const rubles = (value: string) => BigInt(value.replace(/\.0+$/, '')).toLocaleString('ru-RU') + ' ₽'
-export const date = (value: string) => new Date(value).toLocaleString('ru-RU', {
+export const rubles = money
+export const date = (value: string) => new Date(value).toLocaleString(locale(), {
   dateStyle: 'short', timeStyle: 'short',
 })
 

@@ -1,3 +1,4 @@
+import { tr, renderMessage } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { locationFields } from './model'
 import type { createMap } from './map'
@@ -47,22 +48,22 @@ export function Location({ latitude, longitude, disabled, update, error }: Props
   }, [attempt])
 
   return <section className="restaurant-location">
-    <h3>Местоположение ресторана</h3>
-    <p>Укажите местоположение ресторана на карте</p>
-    <div key={attempt} className="restaurant-map" ref={host} aria-label="Карта для выбора местоположения" />
-    {status === 'loading' && <p role="status">Загрузка карты…</p>}
+    <h3>{tr('settings.restaurantLocation')}</h3>
+    <p>{tr('settings.selectTheRestaurantLocationOnThe')}</p>
+    <div key={attempt} className="restaurant-map" ref={host} aria-label={tr('settings.locationSelectionMap')} />
+    {status === 'loading' && <p role="status">{tr('settings.loadingMap')}</p>}
     {(status === 'failed' || status === 'tiles') && <div className="notice warning" role="status">
-      Карта временно недоступна. Остальные поля можно сохранить.{' '}
+      {tr('settings.theMapIsTemporarilyUnavailableYou')}{' '}
       <button type="button" className="link" onClick={() => {
         if (map.current) map.current.retry()
         else retry(attempt + 1)
-      }}>Повторить</button>
+      }}>{tr('navigation.retry')}</button>
     </div>}
     <div className="line">
-      <p aria-live="polite">{latitude && longitude ? 'Координаты: ' + latitude + ', ' + longitude : 'Местоположение не выбрано'}</p>
+      <p aria-live="polite">{latitude && longitude ? tr('settings.point', { latitude, longitude }) : tr('settings.noLocationSelected')}</p>
       <button className="link" type="button" disabled={disabled || !latitude}
-        onClick={() => update(locationFields(null))}>Очистить местоположение</button>
+        onClick={() => update(locationFields(null))}>{tr('settings.clearLocation')}</button>
     </div>
-    {error && <small role="alert">{error}</small>}
+    {error && <small role="alert">{renderMessage(error)}</small>}
   </section>
 }

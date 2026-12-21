@@ -1,3 +1,4 @@
+import i18n, { tr } from '@/i18n'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -19,6 +20,22 @@ export function createMap(element: HTMLElement, select: (point: L.LatLng) => voi
   map.attributionControl.setPrefix('Leaflet')
   const icon = L.divIcon({ className: 'restaurant-pin', iconSize: [24, 24], iconAnchor: [12, 24] })
   let marker: L.Marker | undefined
+  function translateMap() {
+    for (const [direction, key] of [['in', 'settings.zoomIn'], ['out', 'settings.zoomOut']] as const) {
+      const button = element.querySelector<HTMLElement>('.leaflet-control-zoom-' + direction)
+      if (button) {
+        button.title = tr(key)
+        button.setAttribute('aria-label', button.title)
+      }
+    }
+    const pin = marker?.getElement()
+    if (pin) {
+      pin.title = tr('settings.restaurantLocation')
+      pin.setAttribute('aria-label', pin.title)
+    }
+  }
+  translateMap()
+  i18n.on('languageChanged', translateMap)
   let disabled = false
   let previous: string | undefined
   function resize() {
@@ -90,7 +107,8 @@ export function createMap(element: HTMLElement, select: (point: L.LatLng) => voi
           }
           if (marker) marker.setLatLng(position)
           else {
-            marker = L.marker(position, { icon, draggable: true, title: 'Местоположение ресторана' }).addTo(map)
+            marker = L.marker(position, { icon, draggable: true, title: tr('settings.restaurantLocation') }).addTo(map)
+            translateMap()
             marker.on('dragend', () => { if (marker) pick(marker.getLatLng()) })
           }
         }
@@ -99,6 +117,7 @@ export function createMap(element: HTMLElement, select: (point: L.LatLng) => voi
       else marker?.dragging?.enable()
     },
     remove() {
+      i18n.off('languageChanged', translateMap)
       cancelAnimationFrame(frame)
       observer.disconnect()
       map.off('moveend', checkTiles)

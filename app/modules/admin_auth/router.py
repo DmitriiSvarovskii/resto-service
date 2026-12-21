@@ -3,11 +3,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
-from app.api.dependencies import Config, Session
+from app.api.dependencies import Config, Session, get_admin
 from app.core.errors import AppError, ErrorResponse
 from app.modules.admin_auth import cookies, repository, service
 from app.modules.admin_auth.schemas import Login, PasswordChange, SessionView
 from app.modules.admin_auth.security import Identity, invalid
+from app.modules.localization.schemas import Preference
 
 
 def source(request: Request) -> str:
@@ -119,3 +120,8 @@ async def change_password(
     response = Response(status_code=204)
     cookies.clear(response, config)
     return response
+
+
+@router.patch("/me/language", dependencies=[*body, Depends(get_admin)])
+async def language(data: Preference, session: Session) -> SessionView:
+    return await service.language(session, session.info["admin_identity"], data.language_code)

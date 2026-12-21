@@ -1,3 +1,5 @@
+import { tr, msg } from '@/i18n'
+import { duration } from '@/i18n/format'
 import { ApiError } from '@/api/http'
 import { z } from 'zod'
 import type { QueryClient } from '@tanstack/react-query'
@@ -37,25 +39,25 @@ function coordinate(max: number) {
     if (!/^[+-]?[0-9]+(?:[.][0-9]+)?$/.test(value)) return false
     const [whole, fraction = ''] = value.replace(/^[+-]/, '').split('.')
     return BigInt(whole) < BigInt(max) || (BigInt(whole) === BigInt(max) && !/[1-9]/.test(fraction))
-  }, 'Введите число от −' + max + ' до ' + max)
+  }, msg('validation.coordinate', { max }))
 }
 
 const amount = (max: number) => z.string().refine(value => integer(value, 0, max),
-  'Целые рубли от 0 до ' + max.toLocaleString('ru-RU')).transform(value => BigInt(value).toString())
+  msg('validation.money', { max })).transform(value => BigInt(value).toString())
 const count = (min: number, max: number) => z.string().refine(value => integer(value, min, max),
-  'Целое число от ' + min + ' до ' + max.toLocaleString('ru-RU')).transform(Number)
+  msg('validation.number', { min, max })).transform(Number)
 const optional = (max: number) => text(max).transform(value => value || null)
 export const forms = {
   info: z.object({
-    timezone: z.string().min(1),
-    name: text(200).refine(Boolean, 'Введите название'),
+    timezone: z.string().min(1, 'validation.chooseATimeZone'),
+    name: text(200).refine(Boolean, 'validation.enterAName'),
     description: optional(2000), address: optional(500),
     phone: text(40).refine(value => !value || (/^[+][0-9 ()-]+$/.test(value) && /[0-9]/.test(value)),
-      'Введите международный номер с +').transform(value => value || null),
+      'validation.enterAnInternationalPhoneNumberStarting').transform(value => value || null),
     latitude: coordinate(90).transform(value => value || null),
     longitude: coordinate(180).transform(value => value || null),
   }).refine(data => Boolean(data.latitude) === Boolean(data.longitude), {
-    path: ['longitude'], message: 'Укажите обе координаты или очистите обе.',
+    path: ['longitude'], message: 'validation.enterBothCoordinatesOrClearBoth',
   }),
   delivery: z.object({
     delivery_fee: amount(100000), minimum_delivery_order_amount: amount(1000000),
@@ -115,8 +117,7 @@ export async function confirmed(client: QueryClient, result: Restaurant | Settin
 }
 
 export function legacyDuration(seconds: number) {
-  return seconds % 60 ? 'Сейчас установлено ' + Math.floor(seconds / 60).toLocaleString('ru-RU') + ' мин ' +
-    (seconds % 60) + ' с. Чтобы изменить срок, укажите целое число минут.' : ''
+  return seconds % 60 ? tr('settings.duration', { duration: duration(seconds) }) : ''
 }
 
 export function locationFields(point: { lat: number; lng: number } | null) {

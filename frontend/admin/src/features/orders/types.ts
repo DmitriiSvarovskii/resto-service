@@ -1,10 +1,10 @@
 export const statuses = {
-  NEW: ['Новый', 'primary'], CONFIRMED: ['Подтверждён', 'primary'],
-  PREPARING: ['Готовится', 'warning'], READY: ['Готов', 'success'],
-  OUT_FOR_DELIVERY: ['Передан в доставку', 'warning'], COMPLETED: ['Завершён', 'success'],
-  CANCELLED: ['Отменён', 'danger'], REJECTED: ['Отклонён', 'danger'],
+  NEW: ['status.NEW', 'primary'], CONFIRMED: ['status.CONFIRMED', 'primary'],
+  PREPARING: ['status.PREPARING', 'warning'], READY: ['status.READY', 'success'],
+  OUT_FOR_DELIVERY: ['status.OUT_FOR_DELIVERY', 'warning'], COMPLETED: ['status.COMPLETED', 'success'],
+  CANCELLED: ['status.CANCELLED', 'danger'], REJECTED: ['status.REJECTED', 'danger'],
 } as const
-export const methods = { DELIVERY: 'Доставка', DINE_IN: 'В заведении' }
+export const methods = { DELIVERY: 'method.DELIVERY', DINE_IN: 'method.DINE_IN' } as const
 
 export interface Order {
   id: string

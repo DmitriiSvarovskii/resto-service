@@ -1,3 +1,4 @@
+import { tr, num } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { rubles } from '@/utils'
 import { local, type Period } from './model'
@@ -11,7 +12,7 @@ export function Chart({ data, money = false }: { data: Period; money?: boolean }
   const rows = data.series
   const peak = Math.max(0, ...rows.map(row => row.created_count))
   const hourly = data.period.granularity === 'hour'
-  const title = money ? 'Сумма завершённых заказов' : 'Созданные заказы'
+  const title = money ? tr('analytics.completedOrderTotal') : tr('analytics.ordersPlaced')
   const label = (index: number, full = false) => local(rows[index].start_at, data.timezone,
     hourly ? { hour: '2-digit', minute: '2-digit', ...(full && { day: '2-digit', month: '2-digit', timeZoneName: 'shortOffset' }) }
       : { day: '2-digit', month: '2-digit', ...(full && { year: 'numeric' }) })
@@ -23,7 +24,7 @@ export function Chart({ data, money = false }: { data: Period; money?: boolean }
     Math.round(i * (rows.length - 1) / Math.max(1, slots - 1)))
   const ticks = money ? data.amount_ticks.map(tick => ({ y: tick.height_bp / 100, text: rubles(tick.amount) }))
     : Array.from(new Set([0, ...[1, 2, 3, 4].map(n => Math.round(peak * n / 4))]),
-      n => ({ y: 100 * n / (peak || 1), text: n.toLocaleString('ru-RU') }))
+      n => ({ y: 100 * n / (peak || 1), text: num(n) }))
   const empty = money ? !rows.some(item => item.completed_amount !== '0') : !peak
   const index = hint?.index ?? -1
   const row = rows[index]
@@ -54,7 +55,7 @@ export function Chart({ data, money = false }: { data: Period; money?: boolean }
         <span key={tick.y} style={{ bottom: tick.y + '%' }}>{tick.text}</span>)}</div>
       <div className="plot-body" ref={plot}>
         <svg className="chart-svg" role="group" tabIndex={rows.length ? 0 : undefined}
-          aria-label={title + '. Стрелками можно просмотреть интервалы'}
+          aria-label={tr('chart.arrows', { title })}
           onMouseDown={event => event.preventDefault()}
           onFocus={event => {
             if (event.currentTarget.matches(':focus-visible')) show({ index: 0, source: 'keyboard' })
@@ -94,32 +95,32 @@ export function Chart({ data, money = false }: { data: Period; money?: boolean }
         </svg>
         <div className="chart-axis" aria-hidden="true">{labels.map(i =>
           <span key={i} style={{ left: 'clamp(18px, ' + center(i) + '%, 100% - 18px)' }}>{label(i)}</span>)}</div>
-        {empty && <p className="chart-empty">{!rows.length ? 'Период только начался'
-          : money ? 'Сумма за период равна нулю' : 'Заказов за период нет'}</p>}
+        {empty && <p className="chart-empty">{!rows.length ? tr('analytics.thePeriodHasJustStarted')
+          : money ? tr('analytics.theTotalForThisPeriodIs') : tr('analytics.noOrdersInThisPeriod')}</p>}
         <div aria-live="polite" aria-atomic="true">
           {row && <div role="tooltip" className="chart-tip" style={{
             left: center(index) + '%', transform: 'translateX(-' + center(index) + '%)',
           }}>
             <span>{label(index, true)}</span>
-            {money ? <><b>Всего {rubles(row.completed_amount)}</b>
-              <span>Блюда {rubles(row.items_amount)}</span>
-              <span>Доставка {rubles(row.delivery_amount)}</span></>
-              : <b>Заказов {row.created_count}</b>}
+            {money ? <><b>{tr('analytics.total')} {rubles(row.completed_amount)}</b>
+              <span>{tr('navigation.dishes')} {rubles(row.items_amount)}</span>
+              <span>{tr('method.DELIVERY')} {rubles(row.delivery_amount)}</span></>
+              : <b>{tr('analytics.orders')} {num(row.created_count)}</b>}
           </div>}
         </div>
       </div>
     </div>
     <div className="sr-only"><table>
-      <caption>{title} · Данные по интервалам</caption>
+      <caption>{title} {tr('analytics.intervalData')}</caption>
       <thead><tr>
-        <th scope="col">Интервал</th>
-        {money ? <><th scope="col">Всего</th><th scope="col">Блюда</th><th scope="col">Доставка</th></>
-          : <th scope="col">Заказы</th>}
+        <th scope="col">{tr('analytics.interval')}</th>
+        {money ? <><th scope="col">{tr('analytics.total')}</th><th scope="col">{tr('navigation.dishes')}</th><th scope="col">{tr('method.DELIVERY')}</th></>
+          : <th scope="col">{tr('navigation.orders')}</th>}
       </tr></thead>
       <tbody>{rows.map((item, i) => <tr key={item.start_at}>
         <th scope="row">{label(i, true)}</th>
         {money ? <><td>{rubles(item.completed_amount)}</td><td>{rubles(item.items_amount)}</td>
-          <td>{rubles(item.delivery_amount)}</td></> : <td>{item.created_count}</td>}
+          <td>{rubles(item.delivery_amount)}</td></> : <td>{num(item.created_count)}</td>}
       </tr>)}</tbody>
     </table></div>
   </section>

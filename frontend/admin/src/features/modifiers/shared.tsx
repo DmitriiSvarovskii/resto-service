@@ -1,3 +1,4 @@
+import { tr, num } from '@/i18n'
 import { useQuery } from '@tanstack/react-query'
 import { get } from '@/features/auth/session'
 import { limits, type Group, type Modifier } from './model'
@@ -29,9 +30,9 @@ export function Summary({ group, options }: { group: Group; options: Modifier[] 
   const count = options.filter(item => item.is_active && item.is_available).length
   return <div className="group-summary">
     <b>{group.name}</b>
-    <p>{limits(group.min_selections, group.max_selections)} · Вариантов: {options.length}</p>
-    <p>Мин. {group.min_selections} · Макс. {group.max_selections} · {group.is_active ? 'Активна' : 'Неактивна'} · Порядок {group.sort_order}</p>
+    <p>{limits(group.min_selections, group.max_selections)} {tr('modifiers.optionsLabel')} {num(options.length)}</p>
+    <p>{tr('modifiers.min')} {num(group.min_selections)} {tr('modifiers.max')} {num(group.max_selections)} · {group.is_active ? tr('catalog.active') : tr('catalog.inactive')} {tr('modifiers.sortOrder')} {num(group.sort_order)}</p>
     {group.is_active && count < group.min_selections &&
-      <p className="shortage">Доступно {count} из необходимых {group.min_selections}. Связанные блюда нельзя заказать.</p>}
+      <p className="shortage">{tr('modifiers.shortage', { available: num(count), needed: num(group.min_selections) })}</p>}
   </div>
 }

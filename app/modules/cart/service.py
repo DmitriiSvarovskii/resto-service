@@ -13,6 +13,7 @@ from app.modules.catalog import repository as catalog_repo
 from app.modules.catalog import service as catalog
 from app.modules.catalog.models import Modifier, Product
 from app.modules.catalog.schemas import ProductView
+from app.modules.localization.repository import fields, localize
 from app.modules.restaurants.models import Restaurant, RestaurantSettings
 
 
@@ -62,15 +63,24 @@ def item_view(
     )
 
 
-async def view(session: AsyncSession, restaurant: Restaurant, cart: Cart | None) -> CartView:
+async def view(
+    session: AsyncSession, restaurant: Restaurant, cart: Cart | None, *, translate: bool = True
+) -> CartView:
     rows = await repo.contents(session, cart) if cart else []
     cards: dict[UUID, ProductView] = {}
     if rows:
         ids = {row.product_id for row, _, _ in rows}
         query = catalog_repo.products(restaurant.id).where(Product.id.in_(ids))
         products = (await session.scalars(query)).all()
-        cards = {c.id: c for c in await catalog.cards(session, restaurant.id, products)}
+        available = await catalog.cards(session, restaurant.id, products, translate=False)
+        cards = {c.id: c for c in available}
     items = [item_view(row, p, mods, cards.get(p.id)) for row, p, mods in rows]
+    if translate and items:
+        names = await fields(session, restaurant.id, Product, [item.product_id for item in items])
+        for item in items:
+            item.product_name = names.get(item.product_id, {}).get("name", item.product_name)
+        selected = [option for item in items for option in item.selected_modifiers]
+        await localize(session, restaurant.id, Modifier, selected)
     units = sum(item.quantity for item in items)
     settings = restaurant.settings
     issues = limits(settings, len(items), units)
@@ -127,7 +137,7 @@ async def save_item(
             return
         product_id = source.product_id
 
-    card = await catalog.product(session, restaurant.id, product_id)
+    card = await catalog.product(session, restaurant.id, product_id, translate=False)
     price = catalog.unit_price(card, ids)
     key = selection_key(ids)
     target = next(

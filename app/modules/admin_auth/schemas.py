@@ -59,6 +59,7 @@ class PasswordChange(BaseModel):
 
 
 class AdminProfile(BaseModel):
+    admin_language_code: str | None
     id: UUID
     login: str
     first_name: str

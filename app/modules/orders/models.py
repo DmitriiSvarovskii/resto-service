@@ -20,6 +20,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.modules.localization.models import Language
 
 
 class Fulfillment(StrEnum):
@@ -100,6 +101,9 @@ class Order(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    checkout_language_code: Mapped[str | None] = mapped_column(
+        String(35), ForeignKey(Language.code, ondelete="RESTRICT")
+    )
     order_number: Mapped[int] = mapped_column(BigInteger, Identity())
     restaurant_id: Mapped[UUID] = mapped_column(ForeignKey("restaurants.id"))
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))

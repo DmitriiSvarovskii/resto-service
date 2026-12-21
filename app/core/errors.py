@@ -32,7 +32,9 @@ class AppError(Exception):
 def register_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def application_error(request: Request, exc: AppError) -> JSONResponse:
-        headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+        headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else {}
+        if exc.error.details and "cart" in exc.error.details:
+            headers["Vary"] = "Accept-Language"
         return JSONResponse(
             ErrorResponse(error=exc.error).model_dump(), status_code=exc.status, headers=headers
         )

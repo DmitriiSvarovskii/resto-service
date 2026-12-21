@@ -1,3 +1,4 @@
+import { msg } from '@/i18n'
 import { z } from 'zod'
 
 function password(min: number) {
@@ -5,15 +6,15 @@ function password(min: number) {
     const length = Array.from(value).length
     return length >= min && length <= 128 && !value.includes(String.fromCharCode(0)) &&
       !/[\uD800-\uDFFF]/u.test(value)
-  }, 'От ' + min + ' до 128 символов.')
+  }, msg('validation.password', { min }))
 }
 
 export const passwordSchema = z.object({
   current_password: password(1), new_password: password(15), confirmation: password(15),
 }).refine(value => value.current_password !== value.new_password, {
-  path: ['new_password'], message: 'Выберите пароль, отличный от текущего.',
+  path: ['new_password'], message: 'validation.chooseAPasswordDifferentFromYour',
 }).refine(value => value.new_password === value.confirmation, {
-  path: ['confirmation'], message: 'Пароли не совпадают.',
+  path: ['confirmation'], message: 'validation.passwordsDoNotMatch',
 })
 export type PasswordForm = z.infer<typeof passwordSchema>
 export type PasswordBody = Omit<PasswordForm, 'confirmation'>
