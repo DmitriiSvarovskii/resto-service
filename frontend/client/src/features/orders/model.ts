@@ -36,6 +36,8 @@ export interface Item {
 export interface Order extends Header {
   can_cancel: boolean
   cancellation_deadline_at: string
+  delivery_area_id: string | null
+  delivery_area_name: string | null
   delivery_address: string | null
   customer_phone: string
   courier_comment: string | null

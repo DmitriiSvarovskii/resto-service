@@ -10,6 +10,7 @@ import { Button, Input } from '@/components/ui'
 import { State } from '@/components/State'
 import { useRestaurant, useUpdateRestaurant } from '@/hooks/useRestaurant'
 import { exclusive } from '@/utils'
+import { Delivery, areaDrafts, validArea, type AreaDraft } from './Delivery'
 import { Hours } from './Hours'
 import { Timezone } from './Timezone'
 import { Location } from './Location'
@@ -24,7 +25,7 @@ const cards = {
     labels: { address: 'settings.address', phone: 'settings.contactNumber' },
   },
   delivery: {
-    title: 'method.DELIVERY',
+    title: 'area.settings',
     help: 'settings.deliveryIsAddedToTheCost',
     labels: { delivery_fee: 'settings.deliveryFee', minimum_delivery_order_amount: 'settings.minimumOrderAmount',
       average_delivery_time_minutes: 'hours.estimate' },
@@ -40,7 +41,7 @@ const cards = {
     labels: { max_cart_items: 'settings.maximumCartLines', max_cart_units: 'settings.maximumUnits' },
   },
 } as const
-type Draft = { original: Restaurant; values: Record<string, string> }
+type Draft = { original: Restaurant; values: Record<string, string>; areas?: AreaDraft[] }
 
 function Card({ block, restaurant, draft, change, content }: {
   content?: ReturnType<typeof useContent>
@@ -56,6 +57,7 @@ function Card({ block, restaurant, draft, change, content }: {
   const original = draft?.original ?? restaurant
   const before = fields(block, original)
   const values = draft?.values ?? before
+  const areas = draft?.areas ?? (block === 'delivery' ? areaDrafts(original.settings.delivery_areas) : [])
 
   function reset() {
     content?.reset()
@@ -65,7 +67,7 @@ function Card({ block, restaurant, draft, change, content }: {
   }
   function update(edited: Record<string, string>) {
     const next = draftValues(before, values, edited)
-    change(next || content?.dirty ? { original, values: next ?? before } : undefined)
+    change(next || content?.dirty || draft?.areas ? { original, values: next ?? before, areas: draft?.areas } : undefined)
     show({})
     notify(undefined)
   }
@@ -73,8 +75,20 @@ function Card({ block, restaurant, draft, change, content }: {
     return guard(async () => {
       if (!draft || pending) return
       if (content && !content.validate()) return
+      if (block === 'delivery') {
+        if (values.delivery_pricing_mode === 'AREA' && !areas.some(row => row.is_active)) {
+          notify({ error: true, text: 'errors.ACTIVE_AREA_REQUIRED' })
+          return
+        }
+        if (values.delivery_pricing_mode === 'AREA' && !areas.every(validArea)) {
+          notify({ error: true, text: 'area.invalid' })
+          return
+        }
+      }
+      const formValues = block === 'delivery' && values.delivery_pricing_mode === 'AREA'
+        ? { ...values, delivery_fee: before.delivery_fee } : values
       const result = forms[block].safeParse(content ? { ...values, name: content.base.name ?? '',
-        description: content.base.description ?? '' } : values)
+        description: content.base.description ?? '' } : formValues)
       if (!result.success) {
         show(Object.fromEntries(result.error.issues.map(issue => [String(issue.path[0]), issue.message])))
         return
@@ -82,6 +96,10 @@ function Card({ block, restaurant, draft, change, content }: {
       const base = forms[block].safeParse(before)
       const source = block === 'info' ? { ...original } : { ...original.settings }
       const body = changes(base.success ? base.data : source, result.data)
+      if (draft.areas && values.delivery_pricing_mode === 'AREA') body.delivery_areas = areas.map(row => ({
+        ...row, name_ru: row.name_ru.trim(), name_en: row.name_en.trim(),
+        fee: BigInt(row.fee).toString(), sort_order: Number(row.sort_order),
+      }))
       content?.apply(body)
       if (!Object.keys(body).length) { reset(); return }
       setSaving(true)
@@ -121,10 +139,16 @@ function Card({ block, restaurant, draft, change, content }: {
           return dirty
         } }} />
       </fieldset>}
+      {block === 'delivery' && <Delivery values={values} update={update} areas={areas} disabled={saving}
+        change={rows => {
+          change({ original, values, areas: rows })
+          notify(undefined)
+        }} />}
       {block === 'hours' && <Hours values={values} update={update} errors={errors}
         disabled={saving} zone={restaurant.timezone} />}
       {block !== 'hours' && <div className="settings-fields">
         {Object.entries(labels).map(([key, label]) => {
+          if (key === 'delivery_fee' && values.delivery_pricing_mode === 'AREA') return null
           const props = {
             value: values[key], disabled: saving, 'aria-invalid': !!errors[key],
             'aria-describedby': errors[key] ? key + '-error' : undefined,

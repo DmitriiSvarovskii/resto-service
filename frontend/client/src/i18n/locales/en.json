@@ -1,4 +1,7 @@
 {
+  "area.label": "Delivery area",
+  "area.choose": "Select a delivery area",
+  "area.unavailable": "Delivery options have changed. Refresh and check the area.",
   "hours.title": "Opening hours",
   "hours.off": "Closed",
   "hours.full": "24 hours",

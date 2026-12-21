@@ -7,7 +7,17 @@ import { z } from 'zod'
 import type { QueryClient } from '@tanstack/react-query'
 import { integer, text } from '@/features/catalog/model'
 
+export interface Area {
+  id: string | null
+  name_ru: string
+  name_en: string
+  fee: string
+  is_active: boolean
+  sort_order: number
+}
 export interface Settings {
+  delivery_pricing_mode: 'FIXED' | 'AREA'
+  delivery_areas: Area[]
   working_hours: string[] | null
   average_delivery_time_minutes: number | null
   accepting_orders: boolean
@@ -79,8 +89,10 @@ export const forms = {
     path: ['longitude'], message: 'validation.enterBothCoordinatesOrClearBoth',
   }),
   delivery: z.object({
+    delivery_enabled: z.enum(['true', 'false']).transform(value => value === 'true').optional(),
+    delivery_pricing_mode: z.enum(['FIXED', 'AREA']).optional(),
     average_delivery_time_minutes: z.string().refine(value => !value || integer(value, 1),
-      msg('validation.number', { min: 1, max: 2147483647 })).transform(value => value ? Number(value) : null),
+      msg('validation.number', { min: 1, max: 2147483647 })).transform(value => value ? Number(value) : null).optional(),
     delivery_fee: amount(100000), minimum_delivery_order_amount: amount(1000000),
   }),
   cancellation: z.object({
@@ -98,6 +110,8 @@ export function fields(block: Block, restaurant: Restaurant): Record<string, str
     }
     case 'hours': return Object.fromEntries(days.map((key, i) => [key, settings.working_hours?.[i] ?? '']))
     case 'delivery': return {
+      delivery_enabled: String(settings.delivery_enabled),
+      delivery_pricing_mode: settings.delivery_pricing_mode,
       average_delivery_time_minutes: String(settings.average_delivery_time_minutes ?? ''),
       delivery_fee: settings.delivery_fee, minimum_delivery_order_amount: settings.minimum_delivery_order_amount,
     }

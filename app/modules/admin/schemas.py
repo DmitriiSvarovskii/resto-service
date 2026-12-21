@@ -1,4 +1,4 @@
-from typing import Annotated, Any, ClassVar, Self
+from typing import Annotated, Any, ClassVar, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -22,7 +22,7 @@ from app.modules.orders.models import Fulfillment, Status
 from app.modules.orders.schemas import Checkout, HistoryEntry, OrderPage, OrderSummary, OrderView
 from app.modules.orders.transitions import allowed_transitions
 from app.modules.restaurants.hours import Week
-from app.modules.restaurants.schemas import Fee, Latitude, Longitude, PublicRestaurant, Rupees
+from app.modules.restaurants.schemas import Fee, Latitude, Longitude, PublicRestaurant, PublicSettings, Rupees
 from app.modules.restaurants.zones import validate_zone
 from app.modules.users.schemas import ProfileUpdate
 
@@ -140,7 +140,21 @@ class Assignments(Input):
         return value
 
 
+class AreaData(Input):
+    id: UUID | None
+    name_ru: Name
+    name_en: Name
+    fee: Annotated[Fee, BeforeValidator(Checkout.exact_amount)]
+    is_active: StrictBool
+    sort_order: Number
+
+
+class AdminSettings(PublicSettings):
+    delivery_areas: list[AreaData] = Field(default_factory=list)
+
+
 class AdminRestaurant(PublicRestaurant):
+    settings: AdminSettings
     translations: TranslationsView = Field(default_factory=dict)
     timezone: str
 
@@ -163,6 +177,8 @@ class RestaurantPatch(Patch):
 
 
 class SettingsPatch(Patch):
+    delivery_pricing_mode: Literal["FIXED", "AREA"] | None = None
+    delivery_areas: list[AreaData] | None = None
     nullable = frozenset({"working_hours", "average_delivery_time_minutes"})
     working_hours: Week | None = None
     average_delivery_time_minutes: Annotated[int, Field(strict=True, gt=0, le=2147483647)] | None = None

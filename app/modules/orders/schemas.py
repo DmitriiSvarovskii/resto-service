@@ -26,6 +26,7 @@ class PreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     fulfillment_type: Fulfillment
+    delivery_area_id: UUID | None = None
 
 
 class Checkout(BaseModel):
@@ -53,6 +54,7 @@ class Checkout(BaseModel):
 
 class Delivery(Checkout):
     fulfillment_type: Literal[Fulfillment.DELIVERY]
+    delivery_area_id: UUID | None = None
     delivery_address: SafeText = Field(min_length=1, max_length=500)
     delivery_latitude: Latitude
     delivery_longitude: Longitude
@@ -73,6 +75,7 @@ class Amounts(BaseModel):
 
 
 class Preview(Amounts):
+    delivery_area_id: UUID | None = None
     cart_version: int
     minimum_delivery_order_amount: Rupees
     can_checkout: bool
@@ -143,6 +146,8 @@ class OrderView(OrderHeader):
     customer_phone: str
     customer_comment: str | None
     courier_comment: str | None
+    delivery_area_id: UUID | None
+    delivery_area_name: str | None
     delivery_address: str | None
     delivery_latitude: Decimal | None
     delivery_longitude: Decimal | None

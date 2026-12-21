@@ -121,6 +121,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
         <div><h3>{data.customer_name}</h3>{data.customer_phone}</div>
         <div><h3>{tr(methods[data.fulfillment_type])}</h3>
           {data.fulfillment_type === 'DELIVERY' ? data.delivery_address : data.table_number && tr('orders.table', { value: data.table_number })}
+          {data.delivery_area_name && <p>{tr('area.label')} · {data.delivery_area_name}</p>}
           {data.delivery_latitude != null && data.delivery_longitude != null &&
             <p>{data.delivery_latitude}, {data.delivery_longitude}</p>}</div>
         <p>{tr('orders.updatedLabel')} {date(data.updated_at, zone)}

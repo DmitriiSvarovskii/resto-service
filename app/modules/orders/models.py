@@ -63,6 +63,11 @@ def status_check(column: str) -> CheckConstraint:
 class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "delivery_area_id"], ["delivery_areas.restaurant_id", "delivery_areas.id"],
+            name="fk_order_area",
+        ),
+        CheckConstraint("(delivery_area_id IS NULL AND delivery_area_name IS NULL) OR (fulfillment_type = 'DELIVERY' AND delivery_area_id IS NOT NULL AND delivery_area_name IS NOT NULL)", name="order_area_snapshot"),
         CheckConstraint("total <= 257000100000", name="cap_orders_total"),
         CheckConstraint("delivery_fee <= 100000", name="cap_orders_delivery_fee"),
         CheckConstraint("subtotal <= 257000000000", name="cap_orders_subtotal"),
@@ -115,6 +120,8 @@ class Order(Base):
     customer_phone: Mapped[str] = mapped_column(String(16))
     customer_comment: Mapped[str | None] = mapped_column(String(500))
     courier_comment: Mapped[str | None] = mapped_column(String(500))
+    delivery_area_id: Mapped[UUID | None]
+    delivery_area_name: Mapped[str | None] = mapped_column(String(200))
     delivery_address: Mapped[str | None] = mapped_column(String(500))
     delivery_latitude: Mapped[Decimal | None] = mapped_column(Numeric)
     delivery_longitude: Mapped[Decimal | None] = mapped_column(Numeric)

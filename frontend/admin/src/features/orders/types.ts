@@ -29,6 +29,8 @@ export interface OrderPage {
 }
 
 export interface Detail extends Order {
+  delivery_area_name: string | null
+  delivery_area_id: string | null
   allowed_transitions: Status[]
   currency: string
   updated_at: string

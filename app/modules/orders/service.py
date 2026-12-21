@@ -20,6 +20,9 @@ from app.modules.orders.models import (
 )
 from app.modules.orders.pricing import calculate, confirm, fingerprint
 from app.modules.orders.schemas import Delivery, DineIn, OrderView, Preview
+from app.modules.restaurants.areas import available
+from app.modules.restaurants.models import RestaurantSettings
+from app.modules.restaurants.schemas import AreaView
 from app.modules.restaurants.hours import status as hours_status
 from app.modules.users.models import User
 from app.modules.users.service import active
@@ -29,11 +32,29 @@ def customer_name(user: User) -> str:
     return " ".join(part.strip() for part in (user.first_name, user.last_name) if part).strip()
 
 
-async def preview(session: AsyncSession, user_id: UUID, mode: Fulfillment) -> Preview:
+async def resolve_area(
+    session: AsyncSession, settings: RestaurantSettings, mode: Fulfillment, area_id: UUID | None
+) -> AreaView | None:
+    if mode != Fulfillment.DELIVERY or settings.delivery_pricing_mode == "FIXED":
+        if area_id is not None:
+            raise AppError(409, "DELIVERY_AREA_UNAVAILABLE", "Проверьте условия доставки")
+        return None
+    if area_id is None:
+        return None
+    matches = await available(session, settings.restaurant_id, area_id)
+    if not matches:
+        raise AppError(409, "DELIVERY_AREA_UNAVAILABLE", "Район доставки недоступен")
+    return matches[0]
+
+
+async def preview(
+    session: AsyncSession, user_id: UUID, mode: Fulfillment, area_id: UUID | None = None
+) -> Preview:
     restaurant = await carts.lock_restaurant(session)
     cart = await carts.lock_cart(session, user_id, restaurant.id, create=False, write=False)
     state = await cart_service.view(session, restaurant, cart, translate=False)
-    return calculate(state, restaurant.settings, mode)
+    area = await resolve_area(session, restaurant.settings, mode, area_id)
+    return calculate(state, restaurant.settings, mode, area)
 
 
 async def detail(session: AsyncSession, user_id: UUID, order_id: UUID) -> OrderView:
@@ -101,7 +122,11 @@ async def checkout(
     )
     user = active(await session.scalar(profile))
     state = await cart_service.view(session, restaurant, cart)
-    quote = calculate(state, restaurant.settings, data.fulfillment_type)
+    area = await resolve_area(
+        session, restaurant.settings, data.fulfillment_type,
+        data.delivery_area_id if isinstance(data, Delivery) else None,
+    )
+    quote = calculate(state, restaurant.settings, data.fulfillment_type, area)
     confirm(data, state, quote)
     assert cart is not None
     lines = await snapshots(session, state)
@@ -121,6 +146,8 @@ async def checkout(
         customer_phone=data.customer_phone,
         customer_comment=data.customer_comment,
         fulfillment_type=data.fulfillment_type,
+        delivery_area_id=area.id if area else None,
+        delivery_area_name=area.name if area else None,
         delivery_address=data.delivery_address if isinstance(data, Delivery) else None,
         delivery_latitude=data.delivery_latitude if isinstance(data, Delivery) else None,
         delivery_longitude=data.delivery_longitude if isinstance(data, Delivery) else None,

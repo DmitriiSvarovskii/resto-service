@@ -5,7 +5,10 @@ import { ChevronRight, MapPin, Phone } from 'lucide-react'
 import { BottomSheet, Notice } from '../../components/ui'
 import { rupees } from '../catalog/model'
 
+export interface DeliveryArea { id: string; name: string; fee: string }
+
 export interface Restaurant {
+  delivery_areas: DeliveryArea[]
   name: string
   address: string | null
   phone: string | null
@@ -21,6 +24,7 @@ export interface Restaurant {
     accepting_orders: boolean
     delivery_enabled: boolean
     dine_in_enabled: boolean
+    delivery_pricing_mode: 'FIXED' | 'AREA'
     delivery_fee: string
     minimum_delivery_order_amount: string
   }

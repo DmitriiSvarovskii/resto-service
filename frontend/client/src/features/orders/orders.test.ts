@@ -16,6 +16,7 @@ const order: Order = {
   id: 'bee3bd43-e087-4854-938e-51751fd2ec26', order_number: 125, status: 'NEW',
   created_at: created, cancellation_deadline_at: '2026-12-20T14:40:00Z', can_cancel: true,
   fulfillment_type: 'DELIVERY', customer_phone: '+12025550123', delivery_address: 'Дом 1',
+  delivery_area_id: null, delivery_area_name: null,
   table_number: null, cancellation_reason: null, rejection_reason: null,
   customer_comment: null, courier_comment: null, subtotal: '1580', delivery_fee: '200', total: '1780',
   items: [{ id: 'line', product_name: 'Пицца', quantity: 2, unit_total: '790', item_total: '1580',

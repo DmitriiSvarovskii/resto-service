@@ -15,7 +15,6 @@ from app.modules.localization import service as localization
 from app.modules.localization.translations import attach
 from app.modules.orders import lifecycle
 from app.modules.restaurants.models import Restaurant
-from app.modules.restaurants.schemas import PublicSettings
 from app.modules.restaurants.zones import supported
 from app.modules.users.models import User
 
@@ -72,6 +71,7 @@ async def timezones() -> list[str]:
 @router.get("/restaurant")
 async def restaurant(session: Session, current: Current) -> dto.AdminRestaurant:
     result = dto.AdminRestaurant.model_validate(current)
+    result.settings = await service.settings_view(session, current.settings)
     await attach(session, current.id, Restaurant, [result])
     return result
 
@@ -82,22 +82,22 @@ async def edit_restaurant(
 ) -> dto.AdminRestaurant:
     row = await service.update_restaurant(session, current, data)
     result = dto.AdminRestaurant.model_validate(row)
+    result.settings = await service.settings_view(session, row.settings)
     await attach(session, current.id, Restaurant, [result])
     await session.commit()
     return result
 
 
 @router.get("/settings")
-async def settings(current: Current) -> PublicSettings:
-    return PublicSettings.model_validate(current.settings)
+async def settings(session: Session, current: Current) -> dto.AdminSettings:
+    return await service.settings_view(session, current.settings)
 
 
 @router.patch("/settings")
 async def edit_settings(
     data: dto.SettingsPatch, session: Session, current: Locked
-) -> PublicSettings:
-    row = await service.update_settings(session, current.settings, data)
-    result = PublicSettings.model_validate(row)
+) -> dto.AdminSettings:
+    result = await service.update_settings(session, current.settings, data)
     await session.commit()
     return result
 

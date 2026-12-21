@@ -1,7 +1,8 @@
 import { tr, num, coordinate } from '../../i18n'
 import { LanguageSwitch } from '../../i18n/Language'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AreaSelect, usePreview, type AreaChoice } from './DeliveryArea'
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, MapPin } from 'lucide-react'
 import { RequestError } from '../../api/client'
 import { Button, IconButton, Notice } from '../../components/ui'
@@ -19,6 +20,7 @@ import {
 } from './model'
 
 interface Props {
+  area?: AreaChoice
   user: Account
   place?: Restaurant
   mode: Mode
@@ -29,7 +31,7 @@ interface Props {
   done: (receipt: Receipt) => void
 }
 
-export function Checkout({ user, place, mode, choose, active, lock, back, done }: Props) {
+export function Checkout({ area, user, place, mode, choose, active, lock, back, done }: Props) {
   const cache = useQueryClient()
   const cart = useBasket()
   const { data, refresh } = cart
@@ -46,18 +48,7 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
   const options = place ? modes(place.settings) : []
   const enabled = active && !!data && !cart.pending && !cart.status && !busy && !unknown && options.includes(mode)
   const lastQuote = useRef<Preview | undefined>(undefined)
-  const preview = useQuery({
-    queryKey: ['preview', user.id, mode, data?.version, data?.subtotal, data?.issues,
-      place?.settings.delivery_fee, place?.settings.minimum_delivery_order_amount],
-    enabled, staleTime: 0, gcTime: 0, retry: false,
-    queryFn: async ({ signal }) => {
-      const result = await user.client.authorized<Preview>('post', '/orders/preview', { fulfillment_type: mode }, signal)
-      if (!signal.aborted && data && !consistent(data, result, mode)) {
-        await refresh({ cancelRefetch: false })
-      }
-      return result
-    },
-  })
+  const preview = usePreview(user, mode, place, area, enabled)
   const quote = preview.data
   useEffect(() => {
     if (!active) {
@@ -66,7 +57,7 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
     }
     if (!quote || preview.isFetching || preview.error) return
     const old = lastQuote.current
-    if (old && old.fulfillment_type === quote.fulfillment_type &&
+    if (old && old.fulfillment_type === quote.fulfillment_type && old.delivery_area_id === quote.delivery_area_id &&
         (old.cart_version !== quote.cart_version || old.total !== quote.total ||
          old.delivery_fee !== quote.delivery_fee || old.can_checkout !== quote.can_checkout)) {
       notify('checkout.changed')
@@ -76,7 +67,7 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
   const matches = !!data && !!quote && consistent(data, quote, mode)
   const errors = validate(draft, mode)
   const invalid = Object.keys(errors)[0] as keyof Draft | undefined
-  const reason = cart.status || barrier(data, place, mode, matches ? quote?.minimum_delivery_order_amount : undefined) ||
+  const reason = cart.status || (area && !area.selected ? tr('area.choose') : '') || barrier(data, place, mode, matches ? quote?.minimum_delivery_order_amount : undefined) ||
     (quote && !quote.can_checkout ? quote.issues.map(issue).join(' ') : '')
   const ready = enabled && matches && quote?.can_checkout && !reason && !invalid &&
     !preview.isFetching && !preview.error && !cart.fetching
@@ -164,6 +155,7 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
             onClick={() => { choose(option); notify('') }}>{option === 'DELIVERY' ? tr('common.delivery') : tr('common.dine')}</button>)}</div>
           {field('phone', tr('checkout.phone'), tr('checkout.example'))}
           {mode === 'DELIVERY' ? <>
+            {area && <AreaSelect choice={area} />}
             {field('address', tr('checkout.address'), tr('checkout.street'))}
             <button className="map-link" id="order-point" onClick={() => show(true)}>
               <MapPin size={20} />{draft.point ? tr('checkout.move') : tr('checkout.pin')}

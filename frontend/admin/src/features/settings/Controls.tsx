@@ -55,7 +55,7 @@ export function Controls({ restaurant, quick = false }: { restaurant: Restaurant
   return <section className="panel">
     <header className="panel-head"><h2>{tr('settings.orderAcceptance')}</h2></header>
     <div className="settings-body">
-      {(Object.keys(switches) as Flag[]).map(key =>
+      {(Object.keys(switches) as Flag[]).filter(key => key !== 'delivery_enabled').map(key =>
         <div key={key} className="line order-control">
           {tr(switches[key])}{control(key)}
         </div>)}

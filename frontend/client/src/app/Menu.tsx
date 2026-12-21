@@ -40,6 +40,13 @@ export function MenuPage() {
   const mode = choice ?? options[0] ?? previousMode
   useEffect(() => { if (mode) rememberMode(mode) }, [mode])
   const delivery = mode === 'DELIVERY' && options.includes(mode) ? settings : undefined
+  const [selection, select] = useState<{ owner: string; id: string }>()
+  const areas = place.data?.delivery_areas ?? []
+  const area = delivery?.delivery_pricing_mode === 'AREA' ? {
+    options: areas,
+    selected: areas.find(row => selection && selection.owner === user?.id && row.id === selection.id),
+    choose: (id: string) => { if (user) select({ owner: user.id, id }) },
+  } : undefined
   const products = useMemo(() => new Map(menu.data
     ? sections(menu.data).flatMap(row => row.products.map(p => [p.id, p] as const)) : []), [menu.data])
   const location = useLocation()
@@ -82,15 +89,16 @@ export function MenuPage() {
       <CartBar delivery={delivery} go={() => navigate('/cart' + location.search, { state: { fromMenu: true } })} />
     </div>
     {ordering && !user && <main><LanguageSwitch /><Notice>{prompt}</Notice><Button onClick={home}>{tr('common.menu')}</Button></main>}
-    {user && <Checkout key={user.id} user={user} active={ordering} mode={mode} choose={choose}
+    {user && <Checkout area={area} key={user.id} user={user} active={ordering} mode={mode} choose={choose}
       place={place.data} lock={lock} back={returnToCart} done={result => {
+        select(undefined)
         record({ ...result, owner: user.id })
         navigate('/success' + location.search, { replace: true })
       }} />}
     {success && <Success receipt={success} home={home}
       track={() => navigate(orderPath(success.id) + location.search, { replace: true })} />}
     {!ordering && orders && <Orders user={user} id={orders.params.id} home={home} prompt={prompt} />}
-    {basket && <CartScreen reason={barrier(cart.data, place.data, mode)}
+    {basket && <CartScreen area={area} mode={mode} place={place.data} user={user ?? undefined} reason={barrier(cart.data, place.data, mode)}
       checkout={() => navigate('/checkout' + location.search, { state: { fromCart: true } })} products={products} back={back} delivery={delivery} modeKnown={options.includes(mode)} />}
     {panel && ('product' in panel
       ? <ProductSheet key={panel.product} id={panel.product} edit={panel.edit} close={close} />

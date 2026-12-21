@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, false, func, true
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, UniqueConstraint, false, func, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -45,6 +45,7 @@ class Restaurant(Base):
 class RestaurantSettings(Base):
     __tablename__ = "restaurant_settings"
     __table_args__ = (
+        CheckConstraint("delivery_pricing_mode IN ('FIXED', 'AREA')", name="delivery_mode"),
         CheckConstraint(
             "average_delivery_time_minutes > 0",
             name="positive_delivery_minutes",
@@ -78,6 +79,7 @@ class RestaurantSettings(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     restaurant_id: Mapped[UUID] = mapped_column(ForeignKey("restaurants.id"), unique=True)
     cancellation_timeout_seconds: Mapped[int] = mapped_column(server_default="300")
+    delivery_pricing_mode: Mapped[str] = mapped_column(String(10), server_default="FIXED")
     delivery_fee: Mapped[Decimal] = mapped_column(Numeric, server_default="200")
     minimum_delivery_order_amount: Mapped[Decimal] = mapped_column(Numeric, server_default="1000")
     max_cart_items: Mapped[int] = mapped_column(server_default="50")
@@ -91,3 +93,29 @@ class RestaurantSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class DeliveryArea(Base):
+    __tablename__ = "delivery_areas"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "id"),
+        CheckConstraint("fee >= 0 AND fee <= 100000 AND fee = trunc(fee)", name="area_fee"),
+        CheckConstraint("sort_order >= 0", name="area_sort"),
+        Index("ix_delivery_areas_list", "restaurant_id", "is_active", "sort_order"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(ForeignKey("restaurants.id"))
+    fee: Mapped[Decimal] = mapped_column(Numeric)
+    is_active: Mapped[bool]
+    sort_order: Mapped[int]
+    translations: Mapped[list["AreaTranslation"]] = relationship(lazy="raise")
+
+
+class AreaTranslation(Base):
+    __tablename__ = "delivery_area_translations"
+    __table_args__ = (CheckConstraint("btrim(name) <> ''", name="area_name"),)
+
+    area_id: Mapped[UUID] = mapped_column(ForeignKey("delivery_areas.id", ondelete="CASCADE"), primary_key=True)
+    language_code: Mapped[str] = mapped_column(String(35), ForeignKey("languages.code"), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))

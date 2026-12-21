@@ -59,3 +59,7 @@
 .week-row label:first-child { flex-basis:165px }
 .week-row .field { width:100%; min-width:0 }
 .week-row button { min-height:40px }
+
+.delivery-options,.area-card { display:grid; gap:12px; min-width:0; grid-template-columns:minmax(0,1fr) }
+.delivery-options .field { width:100%; min-width:0 }
+.area-card { border-top:1px solid var(--line); padding-top:14px }

@@ -90,10 +90,17 @@ GrandTotal = Annotated[
 ]
 
 
+class AreaView(BaseModel):
+    id: UUID
+    name: str
+    fee: Fee
+
+
 class PublicSettings(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     cancellation_timeout_seconds: int
+    delivery_pricing_mode: Literal["FIXED", "AREA"]
     delivery_fee: Fee
     minimum_delivery_order_amount: Rupees
     max_cart_items: int = Field(ge=1, le=500)
@@ -121,5 +128,6 @@ class PublicRestaurant(BaseModel):
 
 
 class RestaurantInfo(PublicRestaurant):
+    delivery_areas: list[AreaView] = Field(default_factory=list)
     timezone: str
     hours_status: HoursStatus | None = None

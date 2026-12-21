@@ -10,7 +10,8 @@ from app.modules.admin_auth.repository import recheck
 from app.modules.cart import repository as carts
 from app.modules.catalog.models import Category, Modifier, ModifierGroup, Product
 from app.modules.localization.translations import save
-from app.modules.restaurants.models import Restaurant, RestaurantSettings
+from app.modules.restaurants.areas import rows as area_rows
+from app.modules.restaurants.models import AreaTranslation, DeliveryArea, Restaurant, RestaurantSettings
 from app.modules.users.models import User
 from app.modules.users.service import active, require_admin
 
@@ -32,7 +33,7 @@ def apply_fields(
     row: Restaurant | RestaurantSettings | Category | Product | ModifierGroup | Modifier,
     data: dto.Patch,
 ) -> None:
-    for field in data.model_fields_set - {"translations"}:
+    for field in data.model_fields_set - {"translations", "delivery_areas"}:
         setattr(row, field, getattr(data, field))
 
 
@@ -47,12 +48,48 @@ async def update_restaurant(
     return row
 
 
+async def settings_view(session: AsyncSession, row: RestaurantSettings) -> dto.AdminSettings:
+    result = dto.AdminSettings.model_validate(row)
+    for area in await area_rows(session, row.restaurant_id):
+        names = {t.language_code: t.name for t in area.translations}
+        result.delivery_areas.append(dto.AreaData(
+            id=area.id, name_ru=names["ru"], name_en=names["en"], fee=area.fee,
+            is_active=area.is_active, sort_order=area.sort_order,
+        ))
+    return result
+
+
 async def update_settings(
     session: AsyncSession, row: RestaurantSettings, data: dto.SettingsPatch
-) -> RestaurantSettings:
+) -> dto.AdminSettings:
+    # The router holds the exclusive restaurant lock for the entire update.
     apply_fields(row, data)
+    if data.delivery_areas is not None or data.delivery_pricing_mode is not None:
+        existing = {a.id: a for a in await area_rows(session, row.restaurant_id)}
+        if data.delivery_areas is not None:
+            ids = [item.id for item in data.delivery_areas if item.id is not None]
+            if len(ids) != len(existing) or set(ids) != set(existing):
+                raise AppError(409, "SETTINGS_CHANGED", "Список районов изменился")
+            for item in data.delivery_areas:
+                if item.id is None:
+                    area = DeliveryArea(restaurant_id=row.restaurant_id, translations=[])
+                    session.add(area)
+                else:
+                    area = existing[item.id]
+                area.fee, area.is_active, area.sort_order = item.fee, item.is_active, item.sort_order
+                translations = {t.language_code: t for t in area.translations}
+                for code, name in (("ru", item.name_ru), ("en", item.name_en)):
+                    if code in translations:
+                        translations[code].name = name
+                    else:
+                        area.translations.append(AreaTranslation(language_code=code, name=name))
+            active_area = any(item.is_active for item in data.delivery_areas)
+        else:
+            active_area = any(area.is_active for area in existing.values())
+        if row.delivery_pricing_mode == "AREA" and not active_area:
+            raise AppError(422, "ACTIVE_AREA_REQUIRED", "Включите хотя бы один район")
     await session.flush()
-    return row
+    return await settings_view(session, row)
 
 
 async def category(

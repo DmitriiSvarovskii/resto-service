@@ -4,7 +4,7 @@ import type { Profile, Translations } from './model'
 export function changed(before: object, latest: Record<string, unknown>, body: object) {
   return Object.keys(body).some(field => {
     const old = Reflect.get(before, field)
-    if (field === 'working_hours') return JSON.stringify(old) !== JSON.stringify(latest[field])
+    if (field === 'working_hours' || field === 'delivery_areas') return JSON.stringify(old) !== JSON.stringify(latest[field])
     if (field === 'translations') {
       const current = latest.translations as Translations
       return Object.entries(Reflect.get(body, field) as Translations).some(([code, patch]) =>

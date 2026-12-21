@@ -20,6 +20,7 @@ export function blank(phone = ''): Draft {
 }
 
 export interface Preview {
+  delivery_area_id?: string | null
   fulfillment_type: Mode
   cart_version: number
   subtotal: string
@@ -86,7 +87,8 @@ export function requestBody(d: Draft, q: Preview) {
     expected_delivery_fee: q.delivery_fee, expected_total: q.total,
   }
   return q.fulfillment_type === 'DELIVERY' ? {
-    ...common, delivery_address: d.address.trim(), delivery_latitude: String(d.point!.lat),
+    ...common, ...(q.delivery_area_id ? { delivery_area_id: q.delivery_area_id } : {}),
+    delivery_address: d.address.trim(), delivery_latitude: String(d.point!.lat),
     delivery_longitude: String(d.point!.lng),
     ...(d.courier.trim() && { courier_comment: d.courier.trim() }),
   } : { ...common, ...(d.table.trim() && { table_number: d.table.trim() }) }

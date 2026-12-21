@@ -34,6 +34,7 @@ export function Contents({ order }: { order: Order }) {
   return <>
     <section className="order-card receiving">
       <h3>{fulfillment(order.fulfillment_type)}</h3>
+      {delivery && order.delivery_area_name && <p>{tr('area.label')} · {order.delivery_area_name}</p>}
       {delivery && order.delivery_address && <p>{order.delivery_address}</p>}
       {!delivery && order.table_number && <p>{tr('orders.table', { table: order.table_number })}</p>}
       {order.customer_phone && <p>{order.customer_phone}</p>}

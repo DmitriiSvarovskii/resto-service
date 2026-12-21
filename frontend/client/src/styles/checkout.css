@@ -6,7 +6,9 @@
 .order-card { padding:var(--pad); background:var(--surface); border-radius:22px; margin-bottom:10px }
 .order-card h3 { font-weight:650; font-size:17px }
 .order-card label { display:block; font-size:14px; font-weight:550; margin-top:14px }
-.order-card input,.order-card textarea {
+.area-select { display:block; min-width:0; font-size:14px; font-weight:550 }
+.area-select select { border:0; color:var(--ink); max-width:100% }
+.order-card input,.order-card textarea,.area-select select {
   display:block; min-height:48px; margin-top:6px; width:100%; min-width:0; font-size:16px;
   font-weight:400; background:var(--subtle); padding:12px; border-radius:14px; resize:vertical;
 }

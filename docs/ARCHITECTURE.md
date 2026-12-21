@@ -129,6 +129,7 @@ erDiagram
 | User | Уникальный telegram_id BIGINT (nullable только у ADMIN), username, first_name, last_name, phone, role, is_active |
 | Restaurant | Название, описание, адрес, координаты, телефон, currency, is_active |
 | RestaurantSettings | Уникальный restaurant_id, max_cart_items и max_cart_units (> 0), accepting_orders, delivery_enabled, dine_in_enabled, неотрицательные cancellation_timeout_seconds, delivery_fee и minimum_delivery_order_amount. Создаётся вместе с рестораном |
+| DeliveryArea | restaurant_id, fee, is_active, sort_order. Названия хранятся в delivery_area_translations с ключом (area_id, language_code) |
 | Category | restaurant_id, nullable parent_id, название, описание, sort_order, is_active. Запрет ссылки на себя |
 | Product | category_id, название, описание, image_url, weight, sort_order, price ≥ 0, is_active, is_available |
 | ModifierGroup | restaurant_id, название, описание, sort_order, is_active, 0 ≤ min_selections ≤ max_selections |
@@ -137,7 +138,7 @@ erDiagram
 | Cart | version BIGINT, UNIQUE (user_id, restaurant_id). При очистке сохраняется сама строка |
 | CartItem | cart_id, product_id, quantity ≥ 1, unit_price_at_selection с учётом добавок для сравнения с текущей ценой. UNIQUE (cart_id, product_id, selection_key), где selection_key — SHA-256 отсортированных 16-байтных UUID выбранных вариантов |
 | CartItemModifier | PK id, UNIQUE (cart_item_id, modifier_id) |
-| Order | user_id, restaurant_id, order_number, status, fulfillment_type, customer_name, customer_phone, customer_comment, courier_comment, delivery_address, delivery_latitude, delivery_longitude, table_number, subtotal, delivery_fee, total, currency, cancellation_deadline_at, cancelled_at, cancellation_reason, rejection_reason, idempotency_key, request_hash |
+| Order | user_id, restaurant_id, order_number, status, fulfillment_type, customer_name, customer_phone, customer_comment, courier_comment, delivery_address, delivery_area_id, delivery_area_name, delivery_latitude, delivery_longitude, table_number, subtotal, delivery_fee, total, currency, cancellation_deadline_at, cancelled_at, cancellation_reason, rejection_reason, idempotency_key, request_hash |
 | OrderItem | order_id, product_id, product_name, product_price до добавок, quantity ≥ 1, modifiers_total и unit_total на единицу, item_total за строку |
 | OrderItemModifier | order_item_id, modifier_id, modifier_name, modifier_group_name, price_delta. Уникальная пара позиции и модификатора |
 | OrderStatusHistory | order_id, previous_status (NULL только при создании), new_status, actor_user_id (NULL для SYSTEM), source, comment, created_at |
@@ -209,3 +210,11 @@ CHECK для допустимых статусов, ролей и типов, п
 Миграция 0013 добавляет в restaurant_settings два nullable-поля. GET и PATCH /api/v1/admin/settings работают с working_hours (JSONB, семь строк с понедельника по воскресенье, значения closed, 24h или HH:MM-HH:MM) и average_delivery_time_minutes (положительное целое). PATCH заменяет неделю целиком. Явный null сбрасывает параметр, пропущенное поле сохраняет значение.
 
 GET /api/v1/restaurant возвращает эти настройки, timezone и hours_status. При наличии графика weekday нумеруется с нуля, current содержит действующую смену или null, opens_today — ближайшее открытие сегодня, если заведение закрыто. restaurants/hours.py переводит UTC в зону ресторана через ZoneInfo. Корзина и preview получают RESTAURANT_CLOSED вне смены. Создание проверяет также момент created_at после подготовки снимков. Идемпотентный повтор возвращает существующий заказ.
+
+## Доставка по районам
+
+Ревизия 0014 после 0013 добавляет restaurant_settings.delivery_pricing_mode с начальным FIXED. Текущий delivery_fee остаётся фиксированным тарифом. В режиме AREA публичный GET /api/v1/restaurant при включённой доставке возвращает список delivery_areas (id, name, fee) только активных районов, в settings.delivery_fee передаётся их минимум. В административном API delivery_fee всегда содержит фиксированное значение.
+
+GET /api/v1/admin/restaurant (settings) и GET /api/v1/admin/settings возвращают также неактивные районы. PATCH /api/v1/admin/settings принимает delivery_pricing_mode и необязательный полный delivery_areas. Элемент содержит id (null для нового), name_ru, name_en, fee, is_active, sort_order. Без массива районы не меняются. Пропуск существующего ID, повтор или чужой ID отклоняется с SETTINGS_CHANGED. Сохранение атомарно под блокировкой ресторана. Ошибка ACTIVE_AREA_REQUIRED исключает режим AREA без активных районов.
+
+POST /api/v1/orders/preview и POST /api/v1/orders проверяют доступность района, принадлежность и тариф под общей блокировкой ресторана. Ошибки DELIVERY_AREA_REQUIRED и DELIVERY_AREA_UNAVAILABLE возвращают 409. В preview возвращается delivery_area_id. При оформлении район включается в хеш попытки, отсутствие ID сохраняет старый формат хеша. Составной внешний ключ связывает заказ с районом того же ресторана. Карточки читают delivery_area_name и delivery_fee из заказа.

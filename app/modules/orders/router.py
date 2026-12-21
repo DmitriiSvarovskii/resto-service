@@ -21,9 +21,9 @@ from app.modules.orders.schemas import (
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
 
-@router.post("/preview")
+@router.post("/preview", dependencies=[Depends(localized)])
 async def preview(data: PreviewRequest, session: Session, user: CurrentUser) -> Preview:
-    return await service.preview(session, user.id, data.fulfillment_type)
+    return await service.preview(session, user.id, data.fulfillment_type, data.delivery_area_id)
 
 
 @router.post(

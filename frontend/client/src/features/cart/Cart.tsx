@@ -1,3 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
+import type { Account } from '../auth/Access'
+import type { Mode, Restaurant } from '../restaurant/Restaurant'
+import { AreaSelect, usePreview, type AreaChoice } from '../checkout/DeliveryArea'
+import { consistent, explain } from '../checkout/model'
 import { tr, num } from '../../i18n'
 import { LanguageSwitch } from '../../i18n/Language'
 import { ArrowLeft, Minus, Plus, Trash2 } from 'lucide-react'
@@ -98,11 +103,19 @@ export function CartBar({ go, delivery }: { go: () => void; delivery?: Delivery 
   </footer>
 }
 
-export function CartScreen({ back, products, delivery, modeKnown, reason, checkout }: {
+export function CartScreen({ back, products, delivery, modeKnown, reason, checkout, area, mode, user, place }: {
+  area?: AreaChoice; mode: Mode; user?: Account; place?: Restaurant
   reason: string; checkout: () => void
   back: () => void; products: Map<string, Product>; delivery?: Delivery; modeKnown: boolean
 }) {
   const { data, open, pending, status, fetching } = useBasket()
+  const cache = useQueryClient()
+  const preview = usePreview(user, mode, place, area, modeKnown && !pending && !status)
+  const quote = data && preview.data && !preview.error && consistent(data, preview.data, mode)
+    ? preview.data : undefined
+  const missing = area && !area.selected
+  const problem = reason || (missing ? tr('area.choose') : preview.error ? explain(preview.error)
+    : quote?.issues.map(issue).join(' '))
   return <main className="basket pad">
     <header className="split">
       <IconButton label={tr('common.back')} onClick={back}><ArrowLeft /></IconButton>
@@ -113,14 +126,21 @@ export function CartScreen({ back, products, delivery, modeKnown, reason, checko
     {data?.items.length ? <>
       <ul>{data.items.map(line => <Row key={line.id} line={line} product={products.get(line.product_id)} />)}</ul>
       <div className="totals">
-        {reason && <p className="warning">{reason}</p>}
+        {area && <AreaSelect choice={area} />}
+        {problem && <p className="warning">{problem}</p>}
+        {preview.isFetching && <p className="hint">{tr('checkout.calculating')}</p>}
+        {!missing && modeKnown && !preview.isFetching && !quote && !pending && <button onClick={() => {
+          void cache.invalidateQueries({ queryKey: ['restaurant'] })
+          void preview.refetch()
+        }}>{tr('checkout.reload', { reason: tr('checkout.check') })}</button>}
         <div className="split">{tr('common.food')} <span>{rupees(data.subtotal)}</span></div>
-        {delivery && <div className="split">{tr('common.delivery')} <span>{rupees(delivery.delivery_fee)}</span></div>}
-        {modeKnown ? <strong className="split">{tr('cart.estimate')}
-          <span>{rupees(BigInt(data.subtotal) + BigInt(delivery?.delivery_fee ?? '0'))}</span>
-        </strong> : <p>{tr('cart.method')}</p>}
+        {delivery && quote && <div className="split">{tr('common.delivery')} <span>{rupees(quote.delivery_fee)}</span></div>}
+        {modeKnown && quote && <strong className="split">{tr('cart.estimate')}
+          <span>{rupees(quote.total)}</span>
+        </strong>}
+        {!modeKnown && <p>{tr('cart.method')}</p>}
       </div>
-      <Button disabled={!!(reason || status || pending || fetching)} onClick={checkout}>{tr('cart.checkout')}</Button>
+      <Button disabled={!!(problem || status || pending || fetching || preview.isFetching || !modeKnown || !quote?.can_checkout)} onClick={checkout}>{tr('cart.checkout')}</Button>
     </> : !status && <div className="notice">{tr('cart.empty')}<br /><Button onClick={back}>{tr('cart.menu')}</Button></div>}
   </main>
 }
