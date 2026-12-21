@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.dependencies import Config, Session, get_admin
 from app.core.errors import AppError
-from app.modules.admin import photos
+from app.modules.admin import notifications, photos
 from app.modules.admin import repository as repo
 from app.modules.admin import schemas as dto
 from app.modules.admin import service
@@ -330,3 +330,29 @@ async def edit_modifier(
     await attach(session, current.id, Modifier, [result])
     await session.commit()
     return result
+
+
+@router.get("/notifications")
+async def notifications_view(session: Session, current: Current) -> notifications.View:
+    return notifications.view(await notifications.load(session, current.id))
+
+
+@router.put("/notifications")
+async def notifications_update(
+    data: notifications.Update, session: Session, current: Locked, config: Config
+) -> notifications.View:
+    return await notifications.save(session, current.id, data, config)
+
+
+@router.post("/notifications/check", status_code=204, response_model=None)
+async def notifications_check(
+    data: notifications.Probe, session: Session, current: Locked, config: Config
+) -> None:
+    await notifications.diagnostic(session, current.id, data, config)
+
+
+@router.post("/notifications/test", status_code=204, response_model=None)
+async def notifications_test(
+    data: notifications.TestMessage, session: Session, current: Locked, config: Config
+) -> None:
+    await notifications.diagnostic(session, current.id, data, config)

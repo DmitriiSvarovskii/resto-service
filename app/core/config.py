@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Resto Service"
     app_env: str = "development"
+    telegram_token_encryption_key: SecretStr | None = None
     telegram_bot_token: SecretStr = Field(min_length=1)
     telegram_init_data_max_age_seconds: int = Field(default=300, gt=0)
     jwt_secret_key: SecretStr = Field(min_length=32)

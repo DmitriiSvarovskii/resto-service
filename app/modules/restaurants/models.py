@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, UniqueConstraint, false, func, true
+from sqlalchemy import LargeBinary, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, UniqueConstraint, false, func, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -119,3 +119,16 @@ class AreaTranslation(Base):
     area_id: Mapped[UUID] = mapped_column(ForeignKey("delivery_areas.id", ondelete="CASCADE"), primary_key=True)
     language_code: Mapped[str] = mapped_column(String(35), ForeignKey("languages.code"), primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
+
+
+class NotificationSettings(Base):
+    __tablename__ = "notification_settings"
+
+    restaurant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("restaurants.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[int]
+    enabled: Mapped[bool]
+    token_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    administrators: Mapped[list[dict[str, object]]] = mapped_column(JSONB)
+    groups: Mapped[list[dict[str, object]]] = mapped_column(JSONB)

@@ -289,6 +289,13 @@ async function authorized<T>(send: (headers: Record<string, string>) => Promise<
   }
 }
 
+// Diagnostics have no create/reconciliation semantics and must never be replayed.
+export function notificationAction(action: 'check' | 'test', body: object) {
+  return authorized(async headers => {
+    await http.post('/notifications/' + action, body, { headers })
+  })
+}
+
 async function saveLanguage(language_code: Choice) {
   await authorized(async headers => {
     const { data } = await http.patch<Session>('/auth/me/language', { language_code }, { headers })

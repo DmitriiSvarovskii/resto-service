@@ -1,0 +1,11 @@
+.bot-form fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:18px }
+.bot-form .panel-head,.bot-actions,.bot-toggle { display:flex; align-items:center; flex-wrap:wrap; gap:12px }
+.bot-form .panel-head { justify-content:space-between }
+.bot-row { display:grid; gap:16px; min-width:0 }
+.bot-row + .bot-row { border-top:1px solid var(--border); padding-top:18px }
+.bot-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:14px }
+.bot-form .field { margin-top:6px; min-width:0 }
+.bot-form .bot-toggle { gap:8px }
+.bot-save { position:sticky; bottom:8px; z-index:2; padding:14px; justify-content:flex-end }
+.bot-save .notice { margin-right:auto }
+.bot-form .bot-toggle .switch { position:static; flex:none }

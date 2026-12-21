@@ -5,7 +5,7 @@ import { DraftContext } from '@/hooks/useDraft'
 import { Activity, Component, lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { LayoutDashboard, ClipboardList, Layers, Utensils, SlidersHorizontal, Settings,
-  Store, LogOut, Menu } from 'lucide-react'
+  Store, LogOut, Menu, Bell } from 'lucide-react'
 import { logout, LogoutPending, sync, useSession } from '@/features/auth/session'
 import { State } from '@/components/State'
 import { Button, Modal } from '@/components/ui'
@@ -20,6 +20,7 @@ const Products = lazy(() => import('@/features/catalog/Products').then(m => ({ d
 const Modifiers = lazy(() => import('@/features/modifiers/Modifiers').then(m => ({ default: m.Modifiers })))
 const RestaurantSettings = lazy(() => import('@/features/settings/Settings')
   .then(m => ({ default: m.RestaurantSettings })))
+const Notifications = lazy(() => import('@/features/settings/Notifications'))
 const Account = lazy(() => import('@/features/settings/Account').then(m => ({ default: m.Account })))
 
 class SectionBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -39,6 +40,7 @@ const sections = [
   ['/', 'navigation.overview', LayoutDashboard], ['/orders', 'navigation.orders', ClipboardList],
   ['/categories', 'navigation.categories', Layers], ['/products', 'navigation.dishes', Utensils],
   ['/modifiers', 'navigation.modifiers', SlidersHorizontal], ['/settings', 'navigation.restaurantSettings', Settings],
+  ['/notifications', 'bot.title', Bell],
 ] as const
 
 function Sidebar({ close, dirty }: { close?: () => void; dirty: boolean }) {
@@ -114,6 +116,7 @@ function Workspace() {
               <Route path="/products" element={<Products />} />
               <Route path="/modifiers" element={<Modifiers />} />
               <Route path="/settings" element={<RestaurantSettings />} />
+              <Route path="/notifications" element={<Notifications />} />
               <Route path="/account" element={<Account />} />
               <Route path="*" element={<Button asChild><Link to="/">{tr('navigation.backToOverview')}</Link></Button>} />
             </Routes>
