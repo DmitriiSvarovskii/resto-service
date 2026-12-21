@@ -21,7 +21,7 @@ from app.modules.localization.schemas import TranslationChanges, TranslationsVie
 from app.modules.orders.models import Fulfillment, Status
 from app.modules.orders.schemas import Checkout, HistoryEntry, OrderPage, OrderSummary, OrderView
 from app.modules.orders.transitions import allowed_transitions
-from app.modules.restaurants.schemas import Fee, Latitude, Longitude, PublicRestaurant, Rubles
+from app.modules.restaurants.schemas import Fee, Latitude, Longitude, PublicRestaurant, Rupees
 from app.modules.restaurants.zones import validate_zone
 from app.modules.users.schemas import ProfileUpdate
 
@@ -29,7 +29,7 @@ Name = Annotated[str, Field(min_length=1, max_length=200)]
 Description = Annotated[str, Field(max_length=2000)]
 Number = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
 Positive = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
-Price = Annotated[Rubles, BeforeValidator(Checkout.exact_amount)]
+Price = Annotated[Rupees, BeforeValidator(Checkout.exact_amount)]
 ImageURL = Annotated[str, AfterValidator(lambda s: str(HttpUrl(s))), Field(max_length=2048)]
 
 
@@ -192,7 +192,7 @@ class CategoryView(Entry):
 class ProductView(Entry):
     category_id: UUID
     description: str | None
-    price: Rubles
+    price: Rupees
     image_url: str | None
     weight: int | None
     is_available: bool
@@ -206,7 +206,7 @@ class GroupView(Entry):
 
 class ModifierView(Entry):
     modifier_group_id: UUID
-    price_delta: Rubles
+    price_delta: Rupees
     is_available: bool
 
 

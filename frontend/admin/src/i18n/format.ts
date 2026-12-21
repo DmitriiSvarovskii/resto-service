@@ -2,14 +2,14 @@ import { locale } from './index'
 
 // The API supplies exact decimal strings. Keep the integer part in BigInt.
 export function money(value: string) {
-  const [whole, cents = ''] = value.split('.')
-  const digits = /^0*$/.test(cents) ? 0 : cents.length
+  const [whole, fraction = ''] = value.split('.')
+  if (!/^0*$/.test(fraction)) throw new RangeError('Expected whole INR amount')
   const format = new Intl.NumberFormat(locale(), {
-    style: 'currency', currency: 'RUB', currencyDisplay: 'narrowSymbol',
-    minimumFractionDigits: digits, maximumFractionDigits: digits,
+    style: 'currency', currency: 'INR', currencyDisplay: 'narrowSymbol',
+    minimumFractionDigits: 0, maximumFractionDigits: 0,
   })
   return format.formatToParts(BigInt(whole))
-    .map(part => part.type === 'fraction' ? cents : part.value).join('')
+    .map(part => part.type === 'currency' ? '₹' : part.value).join('')
 }
 
 export function duration(seconds: number) {

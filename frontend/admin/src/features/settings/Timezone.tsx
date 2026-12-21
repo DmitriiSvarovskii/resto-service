@@ -7,7 +7,7 @@ import { get } from '@/features/auth/session'
 const names: Record<string, Key> = {
   'Europe/Moscow': 'settings.moscow', 'Asia/Yekaterinburg': 'settings.yekaterinburg', 'Asia/Novosibirsk': 'settings.novosibirsk',
   'Asia/Tomsk': 'settings.tomsk', 'Asia/Vladivostok': 'settings.vladivostok', 'Europe/Kaliningrad': 'settings.kaliningrad',
-  'Asia/Kolkata': 'settings.delhi', 'Asia/Dubai': 'settings.dubai', 'Asia/Irkutsk': 'settings.irkutsk', 'Asia/Omsk': 'settings.omsk',
+  'Asia/Kolkata': 'settings.kolkata', 'Asia/Dubai': 'settings.dubai', 'Asia/Irkutsk': 'settings.irkutsk', 'Asia/Omsk': 'settings.omsk',
   'Europe/Samara': 'settings.samara', 'Asia/Krasnoyarsk': 'settings.krasnoyarsk', 'Asia/Kamchatka': 'settings.kamchatka',
 }
 const title = (id: string) => names[id] ? tr(names[id]) + ' — ' + id : id

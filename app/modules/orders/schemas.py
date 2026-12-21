@@ -15,7 +15,7 @@ from app.modules.restaurants.schemas import (
     GrandTotal,
     Latitude,
     Longitude,
-    Rubles,
+    Rupees,
     Subtotal,
     UnitAmount,
 )
@@ -47,7 +47,7 @@ class Checkout(BaseModel):
     @classmethod
     def exact_amount(cls, value: object) -> object:
         if type(value) not in (str, int, Decimal):
-            raise ValueError("Send whole rubles as a decimal string or integer")
+            raise ValueError("Send whole rupees as a decimal string or integer")
         return value
 
 
@@ -65,7 +65,7 @@ class DineIn(Checkout):
 
 
 class Amounts(BaseModel):
-    currency: str
+    currency: Literal["INR"]
     fulfillment_type: Fulfillment
     subtotal: Subtotal
     delivery_fee: Fee
@@ -74,7 +74,7 @@ class Amounts(BaseModel):
 
 class Preview(Amounts):
     cart_version: int
-    minimum_delivery_order_amount: Rubles
+    minimum_delivery_order_amount: Rupees
     can_checkout: bool
     issues: list[str]
 
@@ -101,7 +101,7 @@ class ModifierSnapshot(BaseModel):
     modifier_id: UUID
     modifier_name: str
     modifier_group_name: str
-    price_delta: Rubles
+    price_delta: Rupees
 
 
 class ItemSnapshot(BaseModel):
@@ -111,7 +111,7 @@ class ItemSnapshot(BaseModel):
     product_id: UUID
     product_name: str
     quantity: int
-    product_price: Rubles
+    product_price: Rupees
     modifiers_total: Extras
     unit_total: UnitAmount
     item_total: Subtotal

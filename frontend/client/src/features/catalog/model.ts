@@ -66,9 +66,15 @@ export function sections(menu: Menu): Section[] {
   return rows.filter(row => keep.has(row.id))
 }
 
-export function rubles(value: string | bigint) {
-  return new Intl.NumberFormat(locale(), { style: 'currency', currency: 'RUB', maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(BigInt(value))
+export function rupees(value: string | bigint) {
+  return new Intl.NumberFormat(locale(), {
+    style: 'currency', currency: 'INR', currencyDisplay: 'narrowSymbol',
+    minimumFractionDigits: 0, maximumFractionDigits: 0,
+  }).formatToParts(BigInt(value)).map(part => part.type === 'currency' ? '₹' : part.value).join('')
 }
+
+// Preserve the original import for existing consumers.
+export { rupees as rubles }
 
 export function offer(product: Product) {
   let price = BigInt(product.price)
@@ -82,5 +88,5 @@ export function offer(product: Product) {
     options.sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
     for (const extra of options.slice(0, min)) price += extra
   }
-  return product.is_available ? (price > BigInt(product.price) ? tr('menu.from', { price: rubles(price) }) : rubles(price)) : null
+  return product.is_available ? (price > BigInt(product.price) ? tr('menu.from', { price: rupees(price) }) : rupees(price)) : null
 }

@@ -1,10 +1,10 @@
 from datetime import datetime
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.modules.restaurants.schemas import Extras, Rubles, Subtotal, UnitAmount
+from app.modules.restaurants.schemas import Extras, Rupees, Subtotal, UnitAmount
 
 Quantity = Annotated[int, Field(strict=True, gt=0, le=1000)]
 Selection = Annotated[list[UUID], Field(max_length=256, json_schema_extra={"uniqueItems": True})]
@@ -46,7 +46,7 @@ class SelectedModifier(BaseModel):
 
     id: UUID
     name: str
-    price_delta: Rubles
+    price_delta: Rupees
 
 
 class ItemView(BaseModel):
@@ -55,7 +55,7 @@ class ItemView(BaseModel):
     product_name: str
     image_url: str | None
     quantity: int
-    product_price: Rubles
+    product_price: Rupees
     selected_modifiers: list[SelectedModifier]
     modifiers_total: Extras
     unit_total: UnitAmount
@@ -68,7 +68,7 @@ class ItemView(BaseModel):
 class CartView(BaseModel):
     id: UUID | None
     restaurant_id: UUID
-    currency: str
+    currency: Literal["INR"]
     version: int
     items: list[ItemView]
     total_items: int

@@ -3,7 +3,7 @@ import { LanguageSwitch } from '../../i18n/Language'
 import { useCallback, useState } from 'react'
 import { ChevronRight, MapPin, Phone } from 'lucide-react'
 import { BottomSheet, Notice } from '../../components/ui'
-import { rubles } from '../catalog/model'
+import { rupees } from '../catalog/model'
 
 export interface Restaurant {
   name: string
@@ -68,8 +68,8 @@ function Details({ data, choice, choose, about }: {
     {!valid && options.length > 0 && <p className="terms">{tr('menu.unavailable')}</p>}
     {valid && mode === 'DELIVERY' && <p className="terms">
       {BigInt(settings.minimum_delivery_order_amount) > 0n
-        ? tr('menu.minimum', { fee: rubles(settings.delivery_fee), amount: rubles(settings.minimum_delivery_order_amount) })
-        : tr('menu.delivery', { fee: rubles(settings.delivery_fee) })}
+        ? tr('menu.minimum', { fee: rupees(settings.delivery_fee), amount: rupees(settings.minimum_delivery_order_amount) })
+        : tr('menu.delivery', { fee: rupees(settings.delivery_fee) })}
     </p>}
     {valid && mode === 'DINE_IN' && address && <p className="terms">{address}</p>}
   </>

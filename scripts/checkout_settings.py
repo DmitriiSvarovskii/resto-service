@@ -46,7 +46,7 @@ async def main() -> None:
             expected = (original[0], True, original[2])
             try:
                 print(f"Test settings before checkout: accepting={original[1]}, fee={original[2]}")
-                input("Orders enabled. Press Enter after a fresh DELIVERY preview to add 1 RUB.")
+                input("Orders enabled. Press Enter after a fresh DELIVERY preview to add 1 INR.")
                 await change(session, expected)
                 expected = (original[0], True, original[2] + Decimal(1))
                 input("Fee increased. Press Enter to restore original test settings.")

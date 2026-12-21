@@ -9,7 +9,7 @@ import { Pencil, Plus, RefreshCw, Search } from 'lucide-react'
 import { Button, Input, Switch } from '@/components/ui'
 import { State } from '@/components/State'
 import { get, patch } from '@/features/auth/session'
-import { exclusive, rubles } from '@/utils'
+import { exclusive, rupees } from '@/utils'
 import { Options, Photo } from './Editor'
 import { availability, invalidate, type Product, type ProductPage } from './model'
 import { useCatalog } from './Catalog'
@@ -105,7 +105,7 @@ export function Products() {
             <div className="dish"><Photo key={item.image_url} url={item.image_url} />
               <div><b>{item.name}</b><Coverage item={item} /><p>{names.get(item.category_id)}{item.weight && ' · ' + grams(item.weight)}</p></div>
             </div>
-            <div><b>{rubles(item.price)}</b><p>{tr('catalog.sortOrder')} {num(item.sort_order)}</p></div>
+            <div><b>{rupees(item.price)}</b><p>{tr('catalog.sortOrder')} {num(item.sort_order)}</p></div>
             <span className={'badge ' + (item.is_active ? 'success' : 'warning')}>{item.is_active ? tr('catalog.activeDish') : tr('catalog.inactiveLabel')}</span>
             <div className="catalog-actions">
               <span>{tr('catalog.availableToOrder')}</span>

@@ -15,7 +15,7 @@ class Restaurant(Base):
         CheckConstraint("latitude BETWEEN -90 AND 90", name="latitude_range"),
         CheckConstraint("longitude BETWEEN -180 AND 180", name="longitude_range"),
         CheckConstraint("(latitude IS NULL) = (longitude IS NULL)", name="coordinate_pair"),
-        CheckConstraint("currency = 'RUB'", name="rub_only"),
+        CheckConstraint("currency = 'INR'", name="inr_only"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -32,7 +32,7 @@ class Restaurant(Base):
     phone: Mapped[str | None] = mapped_column(String(16))
     latitude: Mapped[Decimal | None] = mapped_column(Numeric)
     longitude: Mapped[Decimal | None] = mapped_column(Numeric)
-    currency: Mapped[str] = mapped_column(String(3), server_default="RUB")
+    currency: Mapped[str] = mapped_column(String(3), server_default="INR")
     is_active: Mapped[bool] = mapped_column(server_default=true())
     settings: Mapped["RestaurantSettings"] = relationship(lazy="raise")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

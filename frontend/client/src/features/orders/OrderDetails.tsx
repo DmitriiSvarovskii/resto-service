@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react'
 import { BottomSheet, Button, IconButton, Notice } from '../../components/ui'
 import { backButton } from '../auth/telegram'
 import type { Account } from '../auth/Access'
-import { rubles } from '../catalog/model'
+import { rupees } from '../catalog/model'
 import {
   cancelOrder, clock, date, denied, fulfillment, interval, message, orderPath, progress, seconds, states,
   type History, type Order, type Status,
@@ -43,14 +43,14 @@ export function Contents({ order }: { order: Order }) {
     <section className="order-card">
       <h3>{tr('orders.items')}</h3>
       {order.items.map(row => <div key={row.id} className="order-line">
-        <div className="split"><span>{row.product_name}</span><strong>{rubles(row.item_total)}</strong></div>
+        <div className="split"><span>{row.product_name}</span><strong>{rupees(row.item_total)}</strong></div>
         {!!row.modifiers.length && <small>{row.modifiers.map(m => m.modifier_name).join(', ')}</small>}
-        <small>{num(row.quantity)} × {rubles(row.unit_total)}</small>
+        <small>{num(row.quantity)} × {rupees(row.unit_total)}</small>
       </div>)}
       <div className="order-total">
-        <div className="split">{tr('common.food')}<span>{rubles(order.subtotal)}</span></div>
-        {delivery && <div className="split">{tr('common.delivery')}<span>{rubles(order.delivery_fee)}</span></div>}
-        <strong className="split">{tr('common.total')}<span>{rubles(order.total)}</span></strong>
+        <div className="split">{tr('common.food')}<span>{rupees(order.subtotal)}</span></div>
+        {delivery && <div className="split">{tr('common.delivery')}<span>{rupees(order.delivery_fee)}</span></div>}
+        <strong className="split">{tr('common.total')}<span>{rupees(order.total)}</span></strong>
       </div>
     </section>
   </>

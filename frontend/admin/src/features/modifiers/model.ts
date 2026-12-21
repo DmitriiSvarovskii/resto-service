@@ -3,7 +3,7 @@ import { tr, num } from '@/i18n'
 import type { QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { integer, text } from '@/features/catalog/model'
-import { rubles } from '@/utils'
+import { rupees } from '@/utils'
 
 interface Entry {
   id: string
@@ -31,7 +31,7 @@ export function limits(min: number, max: number) {
 }
 
 export function delta(price: string) {
-  return (/^0+(?:\.0+)?$/.test(price) ? '' : '+') + rubles(price)
+  return (/^0+(?:\.0+)?$/.test(price) ? '' : '+') + rupees(price)
 }
 
 const count = z.string().refine(value => integer(value), 'validation.enterAWholeNumberFrom0')
@@ -41,7 +41,7 @@ export const schema = z.object({
   sort_order: count,
   min_selections: count,
   max_selections: count,
-  price_delta: z.string().refine(value => integer(value, 0, 1000000), 'validation.enterWholeRublesFrom0To'),
+  price_delta: z.string().refine(value => integer(value, 0, 1000000), 'validation.enterWholeRupeesFrom0To'),
   is_active: z.boolean(),
   is_available: z.boolean(),
 }).refine(value => !(Number(value.min_selections) > Number(value.max_selections)), {

@@ -1,3 +1,4 @@
+import { useRestaurant } from '@/hooks/useRestaurant'
 import { tr, msg, renderMessage, num } from '@/i18n'
 import { ApiError } from '@/api/http'
 import { discard, useDraft } from '@/hooks/useDraft'
@@ -6,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { get, guardSession, patch } from '@/features/auth/session'
 import { Button, Modal } from '@/components/ui'
 import { State } from '@/components/State'
-import { date, rubles } from '@/utils'
+import { date, rupees } from '@/utils'
 import { methods, statuses, type Order, type Detail, type Status, type HistoryEntry } from './types'
 import { actions, exclusive, failure, polling, refreshOrder, statusRequest } from './management'
 
@@ -18,7 +19,7 @@ export function Badge({ status }: Pick<Order, 'status'>) {
 
 const sources = { ADMIN: 'orders.administrator', CUSTOMER: 'orders.customer', SYSTEM: 'orders.system' } as const
 
-function History({ id }: { id: string }) {
+function History({ id, zone }: { id: string; zone: string | undefined }) {
   const { data, error, refetch } = useQuery({
     ...polling, queryKey: ['history', id],
     queryFn: ({ signal }) => get<{ items: HistoryEntry[] }>('/orders/' + id + '/history', signal),
@@ -33,7 +34,7 @@ function History({ id }: { id: string }) {
             {entry.previous_status && <span>{tr(statuses[entry.previous_status][0])} →</span>}
             <Badge status={entry.new_status} />
           </div>
-          <p>{date(entry.created_at)} · {tr(sources[entry.source])}</p>
+          <p>{date(entry.created_at, zone)} · {tr(sources[entry.source])}</p>
           {entry.actor_user_id && <p>ID · {entry.actor_user_id}</p>}
           {entry.comment && <div>{entry.comment}</div>}
         </li>)}</ol>
@@ -44,6 +45,7 @@ function History({ id }: { id: string }) {
 export function OrderDetails({ order, close, readOnly = false }: {
   order: Pick<Order, 'id' | 'order_number'>; close: () => void; readOnly?: boolean
 }) {
+  const zone = useRestaurant().data?.timezone
   const client = useQueryClient()
   const [guard] = useState(exclusive)
   const [busy, setBusy] = useState(false)
@@ -90,7 +92,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
   return <Modal title={tr('orders.order', { value: order.order_number })} close={() => { if (!busy && discard(!!reason)) close() }}>
     {!data ? <State error={error} retry={refetch} /> :
       <div className="details">
-        <div className="line"><Badge status={data.status} />{date(data.created_at)}</div>
+        <div className="line"><Badge status={data.status} />{date(data.created_at, zone)}</div>
         {message}
         {error && <button className="link" role="alert" onClick={() => refetch()}>
           {tr('orders.statusNotConfirmedRefreshOrder')}
@@ -121,28 +123,28 @@ export function OrderDetails({ order, close, readOnly = false }: {
           {data.fulfillment_type === 'DELIVERY' ? data.delivery_address : data.table_number && tr('orders.table', { value: data.table_number })}
           {data.delivery_latitude != null && data.delivery_longitude != null &&
             <p>{data.delivery_latitude}, {data.delivery_longitude}</p>}</div>
-        <p>{tr('orders.updatedLabel')} {date(data.updated_at)}
-          {data.can_cancel && tr('orders.customerCanCancelUntil', { value: date(data.cancellation_deadline_at) })}
-          {data.cancelled_at && tr('orders.cancelled', { value: date(data.cancelled_at) })}</p>
+        <p>{tr('orders.updatedLabel')} {date(data.updated_at, zone)}
+          {data.can_cancel && tr('orders.customerCanCancelUntil', { value: date(data.cancellation_deadline_at, zone) })}
+          {data.cancelled_at && tr('orders.cancelled', { value: date(data.cancelled_at, zone) })}</p>
         {data.customer_comment && <p>{tr('orders.customerNote')} {data.customer_comment}</p>}
         {data.courier_comment && <p>{tr('orders.courierNote')} {data.courier_comment}</p>}
         {data.cancellation_reason && <p>{tr('orders.cancellationReason')} {data.cancellation_reason}</p>}
         {data.rejection_reason && <p>{tr('orders.rejectionReason')} {data.rejection_reason}</p>}
         <section>
           {data.items.map(item => <article key={item.id}>
-            <div className="line"><b>{item.product_name}</b><b>{rubles(item.item_total)}</b></div>
-            <p>{tr('orders.dish')} {rubles(item.product_price)} {tr('orders.extras')} {rubles(item.modifiers_total)}</p>
-            <p>{num(item.quantity)} × {rubles(item.unit_total)}</p>
+            <div className="line"><b>{item.product_name}</b><b>{rupees(item.item_total)}</b></div>
+            <p>{tr('orders.dish')} {rupees(item.product_price)} {tr('orders.extras')} {rupees(item.modifiers_total)}</p>
+            <p>{num(item.quantity)} × {rupees(item.unit_total)}</p>
             {item.modifiers.map(mod => <p key={mod.id}>
-              {mod.modifier_group_name} · {mod.modifier_name} (+{rubles(mod.price_delta)})
+              {mod.modifier_group_name} · {mod.modifier_name} (+{rupees(mod.price_delta)})
             </p>)}
           </article>)}
         </section>
-        <div className="line">{tr('orders.dishesAndExtras')}<span>{rubles(data.subtotal)}</span></div>
-        {data.fulfillment_type === 'DELIVERY' && <div className="line">{tr('method.DELIVERY')}<span>{rubles(data.delivery_fee)}</span></div>}
+        <div className="line">{tr('orders.dishesAndExtras')}<span>{rupees(data.subtotal)}</span></div>
+        {data.fulfillment_type === 'DELIVERY' && <div className="line">{tr('method.DELIVERY')}<span>{rupees(data.delivery_fee)}</span></div>}
 
-        <h2 className="line">{tr('orders.total')} {data.currency}<span>{rubles(data.total)}</span></h2>
-        <History id={order.id} />
+        <h2 className="line">{tr('orders.total')} {data.currency}<span>{rupees(data.total)}</span></h2>
+        <History id={order.id} zone={zone} />
       </div>}
   </Modal>
 }

@@ -4,10 +4,13 @@ import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
 export const cn = (...args: ClassValue[]) => twMerge(clsx(args))
-export const rubles = money
-export const date = (value: string) => new Date(value).toLocaleString(locale(), {
-  dateStyle: 'short', timeStyle: 'short',
-})
+export { money as rupees, money as rubles }
+export const date = (value: string, timeZone: string | undefined) => {
+  const formatted = new Date(value).toLocaleString(locale(), {
+    dateStyle: 'short', timeStyle: 'short', timeZone: timeZone ?? 'UTC',
+  })
+  return timeZone ? formatted : formatted + ' UTC'
+}
 
 export function exclusive() {
   let pending = false

@@ -7,7 +7,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { Button, IconButton, Notice } from '../../components/ui'
 import { backButton } from '../auth/telegram'
 import type { Account } from '../auth/Access'
-import { rubles } from '../catalog/model'
+import { rupees } from '../catalog/model'
 import { date, denied, fulfillment, group, interval, message, names, orderPath, states,
   type Order, type Page, type Summary } from './model'
 import { OrderDetails } from './OrderDetails'
@@ -45,7 +45,7 @@ function OrderCard({ user, row }: { user: Account; row: Summary }) {
     <time dateTime={row.created_at}>{date(row.created_at)}</time>
     <span className="order-meta"><b className={row.status}>{states[row.status] ?? tr('orders.unknown')}</b> · {fulfillment(row.fulfillment_type)}</span>
     <span className="order-names">{composition.data ? names(composition.data) : (composition.error ? tr('orders.summary') : tr('orders.itemsLoading'))}</span>
-    <span className="split"><small>{tr('orders.units', { count: row.total_units, units: num(row.total_units) })}</small><strong>{rubles(row.total)}</strong></span>
+    <span className="split"><small>{tr('orders.units', { count: row.total_units, units: num(row.total_units) })}</small><strong>{rupees(row.total)}</strong></span>
   </button>
 }
 

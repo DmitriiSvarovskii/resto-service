@@ -36,7 +36,7 @@ class Window(BaseModel):
 class Snapshot(BaseModel):
     as_of: datetime
     timezone: str
-    currency: Literal["RUB"]
+    currency: Literal["INR"]
 
 
 class Amounts(BaseModel):

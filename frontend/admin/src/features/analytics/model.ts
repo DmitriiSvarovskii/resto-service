@@ -8,7 +8,7 @@ export const presets = {
   last_30_days: 'analytics.last30Days', month_to_date: 'analytics.thisMonth', custom: 'analytics.customRange',
 } as const
 export type Range = { period: keyof typeof presets; date_from?: string; date_to?: string }
-interface Snapshot { as_of: string; timezone: string; currency: 'RUB' }
+interface Snapshot { as_of: string; timezone: string; currency: string }
 interface Amounts { completed_amount: string; delivery_amount: string; items_amount: string }
 export interface Point extends Amounts {
   start_at: string; end_exclusive: string; created_count: number; amount_height_bp: number
@@ -33,9 +33,17 @@ export interface Live extends Snapshot {
   stop_list: Record<'products' | 'modifiers', { count: number; items: { id: string; name: string }[] }>
 }
 
+// Check the wire value before formatting a report with the fixed INR symbol.
+export function inRupees<T extends Snapshot>(data: T): T {
+  if (data.currency !== 'INR') throw new Error('errors.unknown')
+  return data
+}
+
 export function average(value: string | null) {
   if (value === null) return '—'
-  return money(value)
+  // The API retains the exact two-decimal average. Round only its display.
+  const [whole, fraction = ''] = value.split('.')
+  return money((BigInt(whole) + (fraction.charAt(0) >= '5' ? 1n : 0n)).toString())
 }
 
 export function local(iso: string, zone: string, format: Intl.DateTimeFormatOptions) {

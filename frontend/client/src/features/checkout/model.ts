@@ -3,7 +3,7 @@ import { RequestError } from '../../api/client'
 import type { Status } from '../orders/model'
 import type { Account } from '../auth/Access'
 import { issue, knownIssue, remaining, type Cart } from '../cart/model'
-import { rubles } from '../catalog/model'
+import { rupees } from '../catalog/model'
 import { modes, type Mode, type Restaurant } from '../restaurant/Restaurant'
 
 export interface Point { lat: number; lng: number }
@@ -65,7 +65,7 @@ export function barrier(cart?: Cart, place?: Restaurant, mode?: Mode, minimum?: 
     return cart.issues.map(issue).join(' ') || tr('checkout.available')
   }
   const gap = remaining(cart.subtotal, mode === 'DELIVERY' ? minimum ?? place.settings.minimum_delivery_order_amount : undefined)
-  return gap ? tr('cart.gap', { amount: rubles(gap) }) : ''
+  return gap ? tr('cart.gap', { amount: rupees(gap) }) : ''
 }
 
 export function consistent(cart: Cart, quote: Preview, mode: Mode) {

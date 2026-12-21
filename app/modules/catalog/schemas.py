@@ -2,7 +2,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from app.modules.restaurants.schemas import Rubles
+from app.modules.restaurants.schemas import Rupees
 
 
 class Item(BaseModel):
@@ -19,7 +19,7 @@ class CategoryView(Item):
 
 
 class ModifierView(Item):
-    price_delta: Rubles
+    price_delta: Rupees
     is_available: bool
 
 
@@ -35,7 +35,7 @@ class ProductView(Item):
     description: str | None
     image_url: str | None
     weight: int | None
-    price: Rubles
+    price: Rupees
     is_available: bool
     modifier_groups: list[GroupView] = Field(default_factory=list)
 

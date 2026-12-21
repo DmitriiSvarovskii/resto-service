@@ -1,6 +1,6 @@
 import { tr, num } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
-import { rubles } from '@/utils'
+import { rupees } from '@/utils'
 import { local, type Period } from './model'
 
 type Hint = { index: number; source: 'mouse' | 'touch' | 'keyboard' }
@@ -22,7 +22,7 @@ export function Chart({ data, money = false }: { data: Period; money?: boolean }
   const slots = Math.min(rows.length, Math.max(2, Math.floor(width / 56)))
   const labels = Array.from({ length: slots }, (_, i) =>
     Math.round(i * (rows.length - 1) / Math.max(1, slots - 1)))
-  const ticks = money ? data.amount_ticks.map(tick => ({ y: tick.height_bp / 100, text: rubles(tick.amount) }))
+  const ticks = money ? data.amount_ticks.map(tick => ({ y: tick.height_bp / 100, text: rupees(tick.amount) }))
     : Array.from(new Set([0, ...[1, 2, 3, 4].map(n => Math.round(peak * n / 4))]),
       n => ({ y: 100 * n / (peak || 1), text: num(n) }))
   const empty = money ? !rows.some(item => item.completed_amount !== '0') : !peak
@@ -102,9 +102,9 @@ export function Chart({ data, money = false }: { data: Period; money?: boolean }
             left: center(index) + '%', transform: 'translateX(-' + center(index) + '%)',
           }}>
             <span>{label(index, true)}</span>
-            {money ? <><b>{tr('analytics.total')} {rubles(row.completed_amount)}</b>
-              <span>{tr('navigation.dishes')} {rubles(row.items_amount)}</span>
-              <span>{tr('method.DELIVERY')} {rubles(row.delivery_amount)}</span></>
+            {money ? <><b>{tr('analytics.total')} {rupees(row.completed_amount)}</b>
+              <span>{tr('navigation.dishes')} {rupees(row.items_amount)}</span>
+              <span>{tr('method.DELIVERY')} {rupees(row.delivery_amount)}</span></>
               : <b>{tr('analytics.orders')} {num(row.created_count)}</b>}
           </div>}
         </div>
@@ -119,8 +119,8 @@ export function Chart({ data, money = false }: { data: Period; money?: boolean }
       </tr></thead>
       <tbody>{rows.map((item, i) => <tr key={item.start_at}>
         <th scope="row">{label(i, true)}</th>
-        {money ? <><td>{rubles(item.completed_amount)}</td><td>{rubles(item.items_amount)}</td>
-          <td>{rubles(item.delivery_amount)}</td></> : <td>{num(item.created_count)}</td>}
+        {money ? <><td>{rupees(item.completed_amount)}</td><td>{rupees(item.items_amount)}</td>
+          <td>{rupees(item.delivery_amount)}</td></> : <td>{num(item.created_count)}</td>}
       </tr>)}</tbody>
     </table></div>
   </section>

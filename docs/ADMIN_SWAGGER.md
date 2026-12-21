@@ -167,7 +167,7 @@ APP_ENV=test python -m scripts.admin_account list
 {"product_id":"PRODUCT_ID","quantity":2,"modifier_ids":["CHEESE_ID"]}
 ```
 
-Ожидается **200**. Два товара по 600 ₽ с доплатой 50 ₽ за каждый дают 1300 ₽.
+Ожидается **200**. Два товара по 600 ₹ с доплатой 50 ₹ за каждый дают 1300 ₹.
 
 ```json
 {"version":1,"total_items":1,"total_units":2,"subtotal":"1300","can_checkout":true,"items":[{"product_price":"600","modifiers_total":"50","unit_total":"650","item_total":"1300"}]}
@@ -185,7 +185,7 @@ APP_ENV=test python -m scripts.admin_account list
 {
   "cart_version":1,
   "fulfillment_type":"DELIVERY",
-  "currency":"RUB",
+  "currency":"INR",
   "subtotal":"1300",
   "delivery_fee":"200",
   "total":"1500",
@@ -272,10 +272,10 @@ APP_ENV=test python -m scripts.admin_account list
 {"fulfillment_type":"DINE_IN"}
 ```
 
-Ожидается **200**. Минимум доставки в ответе остаётся 1000 ₽, но к заказу в зале не применяется.
+Ожидается **200**. Минимум доставки в ответе остаётся 1000 ₹, но к заказу в зале не применяется.
 
 ```json
-{"cart_version":3,"fulfillment_type":"DINE_IN","currency":"RUB","subtotal":"600","delivery_fee":"0","total":"600","minimum_delivery_order_amount":"1000","can_checkout":true,"issues":[]}
+{"cart_version":3,"fulfillment_type":"DINE_IN","currency":"INR","subtotal":"600","delivery_fee":"0","total":"600","minimum_delivery_order_amount":"1000","can_checkout":true,"issues":[]}
 ```
 
 `POST /orders` с заголовком `Idempotency-Key: qa8-dine-01`. В Swagger замени тело целиком. Не передавай поля доставки даже со значением null.
@@ -322,7 +322,7 @@ APP_ENV=test python -m scripts.admin_account list
 {"fulfillment_type":"DINE_IN"}
 ```
 
-Ожидается итог 650 ₽. `POST /orders` с ключом `qa8-reject-01`:
+Ожидается итог 650 ₹. `POST /orders` с ключом `qa8-reject-01`:
 
 ```json
 {
@@ -392,7 +392,7 @@ APP_ENV=test python -m scripts.admin_account list
 
 **К** · Соус виден в карточке, но недоступен. Повторный POST добавления с этим соусом возвращает **422 INVALID_MODIFIERS**. Существующая строка остаётся, в её `issues` есть `MODIFIER_NOT_AVAILABLE`, в корзине `subtotal="0"`. Вызови `POST /orders/preview` для DELIVERY. Ожидается `can_checkout=false`, а среди причин — `CART_INVALID_ITEMS`.
 
-**А** · Верни соусу `{"is_available":true}`. **К** · Стоимость восстанавливается до 1300 ₽ без повторного добавления.
+**А** · Верни соусу `{"is_available":true}`. **К** · Стоимость восстанавливается до 1300 ₹ без повторного добавления.
 
 <a id="prices"></a>
 ## 15. Сравнить новую стоимость с историческими снимками

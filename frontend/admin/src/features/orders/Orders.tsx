@@ -1,3 +1,4 @@
+import { useRestaurant } from '@/hooks/useRestaurant'
 import { tr, num } from '@/i18n'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -6,7 +7,7 @@ import { RefreshCw, Search, ArrowRight, ChevronDown, ChevronLeft, ChevronRight }
 import { get } from '@/features/auth/session'
 import { Button, Input } from '@/components/ui'
 import { State } from '@/components/State'
-import { date, rubles } from '@/utils'
+import { date, rupees } from '@/utils'
 import { methods, statuses, type Order, type OrderPage } from './types'
 
 import { Badge, OrderDetails } from './Details'
@@ -25,6 +26,7 @@ function Filter({ label, options, value, change }: {
 }
 
 export function Orders({ recent = false }: { recent?: boolean }) {
+  const zone = useRestaurant().data?.timezone
   const [page, setPage] = useState(1)
   const [search, setSearch] = useSearchParams()
   const status = search.get('active_only') === 'true' ? 'active' : search.get('status') || ''
@@ -79,9 +81,9 @@ export function Orders({ recent = false }: { recent?: boolean }) {
                 title => <th scope="col" key={title}>{title}</th>)}</tr></thead>
               <tbody>{data.items.map(item => <tr key={item.id} onClick={() => select(item)}>
                 <td><button className="link" aria-label={tr('orders.openOrder', { value: item.order_number })}>{tr('orders.number', { value: item.order_number })}</button></td>
-                <td>{date(item.created_at)}</td><td>{item.customer_name}{item.customer_phone && <p>{item.customer_phone}</p>}</td>
+                <td>{date(item.created_at, zone)}</td><td>{item.customer_name}{item.customer_phone && <p>{item.customer_phone}</p>}</td>
                 <td>{tr(methods[item.fulfillment_type])}</td><td><Badge status={item.status} /></td>
-                <td>{rubles(item.total)}</td>
+                <td>{rupees(item.total)}</td>
               </tr>)}</tbody>
             </table>
           </div>}

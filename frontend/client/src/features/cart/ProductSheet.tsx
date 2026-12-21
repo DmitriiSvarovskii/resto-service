@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { read, RequestError } from '../../api/client'
 import { BottomSheet, Button, Notice } from '../../components/ui'
 import { ProductImage } from '../../components/ProductImage'
-import { offer, rubles, type Product } from '../catalog/model'
+import { offer, rupees, type Product } from '../catalog/model'
 import { preview, select, type Group, type Line } from './model'
 import { useBasket } from './useCart'
 import { Feedback, Stepper } from './Cart'
@@ -31,7 +31,7 @@ function Options({ group, ids, update }: { group: Group; ids: string[]; update: 
           onChange={() => update(select(group, ids, m.id))} />
         {m.name}
         {!m.is_available ? <small>{tr('dish.unavailable')}</small>
-          : BigInt(m.price_delta) > 0n && <small>+{rubles(m.price_delta)}</small>}
+          : BigInt(m.price_delta) > 0n && <small>+{rupees(m.price_delta)}</small>}
       </label>
     })}
   </fieldset>
@@ -70,7 +70,7 @@ export function ProductSheet({ id, edit, close }: Props & { id: string }) {
   }
   return <BottomSheet detail title={product.name} close={close} footer={<div className="purchase">
     <Feedback required />
-    <div className="split"><span>{product.name}</span><strong>{rubles(total)}</strong></div>
+    <div className="split"><span>{product.name}</span><strong>{rupees(total)}</strong></div>
     <div className="split">
       <Stepper value={quantity} fixed change={delta => set(n => Math.max(1, Math.min(1000, n + delta)))} />
       <Button disabled={!valid || !!cart.pending || !!cart.status || stale || saving} onClick={submit}>

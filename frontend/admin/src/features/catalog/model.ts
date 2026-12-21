@@ -68,7 +68,7 @@ export function schema(product: boolean) {
       'catalog.selectACategory'),
     sort_order: z.string().refine(value => integer(value), 'validation.enterAWholeNumberFrom0'),
     weight: z.string().refine(value => !value || integer(value, 1), 'validation.enterAWholeNumberFrom1'),
-    price: z.string().refine(value => !product || integer(value, 0, 1000000), 'validation.enterWholeRublesFrom0To'),
+    price: z.string().refine(value => !product || integer(value, 0, 1000000), 'validation.enterWholeRupeesFrom0To'),
     is_active: z.boolean(),
     is_available: z.boolean(),
   })

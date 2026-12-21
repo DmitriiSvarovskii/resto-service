@@ -40,7 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title=config.app_name,
         lifespan=lifespan,
         description=(
-            "Размер тела до 128 КиБ. Денежные значения в ответах — строки целых рублей. "
+            "Размер тела до 128 КиБ. Денежные значения в ответах — строки целых рупий. "
             "Клиент использует Telegram Bearer JWT. Для /admin нужны cookie панели и роль ADMIN. "
             "503 DATABASE_BUSY означает превышение ожидания блокировки."
         ),

@@ -2,7 +2,7 @@ import { tr, num } from '../../i18n'
 import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, List, Plus } from 'lucide-react'
 import { BottomSheet, IconButton, Notice } from '../../components/ui'
-import { offer, rubles, sections, type Menu, type Product, type Section } from './model'
+import { offer, rupees, sections, type Menu, type Product, type Section } from './model'
 
 import { ProductImage } from '../../components/ProductImage'
 import { useBasket } from '../cart/useCart'
@@ -29,7 +29,7 @@ function ProductCard({ product, eager }: { product: Product; eager: boolean }) {
         </IconButton>}
       </>}
     </div>
-    <div className="price">{price ?? rubles(product.price)}</div>
+    <div className="price">{price ?? rupees(product.price)}</div>
     <p>{product.name}</p>
     {product.weight != null && <small>{tr('menu.weight', { weight: num(product.weight) })}</small>}
     {!price && <small>{tr('menu.notNow')}</small>}

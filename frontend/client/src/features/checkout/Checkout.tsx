@@ -9,7 +9,7 @@ import { backButton } from '../auth/telegram'
 import type { Account } from '../auth/Access'
 import { issue } from '../cart/model'
 import { useBasket } from '../cart/useCart'
-import { rubles } from '../catalog/model'
+import { rupees } from '../catalog/model'
 import { modes, type Mode, type Restaurant } from '../restaurant/Restaurant'
 import { states } from '../orders/model'
 import { DeliveryMap } from './DeliveryMap'
@@ -177,14 +177,14 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
       <div className="order-card">
         <div className="split"><h3>{tr('checkout.order')}</h3><button disabled={busy || unknown} onClick={back}>{tr('common.edit')}</button></div>
         {data?.items.map(row => <div key={row.id} className="order-line">
-          <div className="split"><span>{num(row.quantity)} × {row.product_name}</span><span>{rubles(row.item_total)}</span></div>
+          <div className="split"><span>{num(row.quantity)} × {row.product_name}</span><span>{rupees(row.item_total)}</span></div>
           {!!row.selected_modifiers.length && <small>{row.selected_modifiers.map(m => m.name).join(', ')}</small>}
           {!row.is_available && <p className="warning">{row.issues.map(issue).join(' ')}</p>}
         </div>)}
         {quote && matches && !preview.error && <div className="order-total">
-          <div className="split">{tr('common.food')}<span>{rubles(quote.subtotal)}</span></div>
-          {mode === 'DELIVERY' && <div className="split">{tr('common.delivery')}<span>{rubles(quote.delivery_fee)}</span></div>}
-          <strong className="split">{tr('common.total')}<span>{rubles(quote.total)}</span></strong>
+          <div className="split">{tr('common.food')}<span>{rupees(quote.subtotal)}</span></div>
+          {mode === 'DELIVERY' && <div className="split">{tr('common.delivery')}<span>{rupees(quote.delivery_fee)}</span></div>}
+          <strong className="split">{tr('common.total')}<span>{rupees(quote.total)}</span></strong>
         </div>}
       </div>
     </main>
@@ -204,7 +204,7 @@ export function Checkout({ user, place, mode, choose, active, lock, back, done }
         </>}
       <Button disabled={busy || (!unknown && !ready)} onClick={submit}>
         {busy ? tr('checkout.sending') : unknown ? tr('checkout.retry')
-          : preview.isFetching ? tr('checkout.calculating') : quote && matches && !preview.error ? tr('checkout.submit', { price: rubles(quote.total) }) : tr('cart.checkout')}
+          : preview.isFetching ? tr('checkout.calculating') : quote && matches && !preview.error ? tr('checkout.submit', { price: rupees(quote.total) }) : tr('cart.checkout')}
       </Button>
     </footer>
     {map && <DeliveryMap place={place} initial={draft.point} close={close} save={point => {
@@ -223,7 +223,7 @@ export function Success({ receipt, home, track }: { receipt: Receipt; home: () =
       {tr('orders.number', { number: receipt.order_number })} · {states[receipt.status] ?? tr('orders.unknown')}<br />
       {receipt.status === 'NEW' && tr('checkout.sent')}
     </Notice>
-    <h2>{tr('checkout.total', { total: rubles(receipt.total) })}</h2>
+    <h2>{tr('checkout.total', { total: rupees(receipt.total) })}</h2>
     <Button onClick={track}>{tr('checkout.track')}</Button>
     <button onClick={home}>{tr('checkout.home')}</button>
   </main>

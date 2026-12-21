@@ -10,9 +10,9 @@ import { get } from '@/features/auth/session'
 import { Badge, OrderDetails } from '@/features/orders/Details'
 import { methods, statuses, type Status } from '@/features/orders/types'
 import { useRestaurant } from '@/hooks/useRestaurant'
-import { rubles } from '@/utils'
+import { rupees } from '@/utils'
 import { Chart } from '@/features/analytics/Chart'
-import { average, interval, liveOptions, local, midnightDelay, periodKey, presets, validRange,
+import { average, inRupees, interval, liveOptions, local, midnightDelay, periodKey, presets, validRange,
   type Live, type Period, type Range, type Recent } from '@/features/analytics/model'
 import '@/features/analytics/overview.css'
 
@@ -73,7 +73,7 @@ export function HistoryPanels({ data }: { data: Period }) {
         <div><b>{product.snapshot_name}</b>
           {product.current_name && product.current_name !== product.snapshot_name && <p>{tr('analytics.currentName')} {product.current_name}</p>}
           {product.is_active === false && <span className="badge warning">{tr('catalog.inactiveLabel')}</span>}</div>
-        <span>{tr('analytics.units', { count: product.units, value: num(product.units) })}</span><b>{rubles(product.amount)}</b>
+        <span>{tr('analytics.units', { count: product.units, value: num(product.units) })}</span><b>{rupees(product.amount)}</b>
       </div>)}
     </section>
   </>
@@ -88,7 +88,7 @@ export function Operations({ data }: { data: Live }) {
       {data.recent_orders.map(item => <button key={item.id} className="recent-row" onClick={() => select(item)}>
         <b>{tr('orders.number', { value: item.order_number })}</b>
         <span>{local(item.created_at, data.timezone, { dateStyle: 'short', timeStyle: 'short' })}</span>
-        <span>{tr(methods[item.fulfillment_type])}</span><Badge status={item.status} /><b>{rubles(item.total)}</b>
+        <span>{tr(methods[item.fulfillment_type])}</span><Badge status={item.status} /><b>{rupees(item.total)}</b>
       </button>)}
     </section>
     <section className="panel stats-panel"><h2>{tr('analytics.soldOut')}</h2>
@@ -117,10 +117,11 @@ export function Overview() {
     setRange(next)
   }
   const live = useQuery({
-    ...liveOptions, queryFn: ({ signal }) => get<Live>('/analytics/live', signal),
+    ...liveOptions, select: inRupees<Live>, queryFn: ({ signal }) => get<Live>('/analytics/live', signal),
   })
   const history = useQuery<Period>({
     enabled: !!restaurant || !restaurantQuery.isPending,
+    select: inRupees<Period>,
     queryKey: periodKey(range, restaurant?.timezone),
     queryFn: ({ signal }) => get<Period>('/analytics/period', signal, range),
     refetchInterval: query => interval(query.state.data), refetchIntervalInBackground: false,
@@ -160,8 +161,8 @@ export function Overview() {
     <div className="metrics">
       <article className="panel"><p>{tr('analytics.ordersPlacedLabel')}</p><strong>{summary ? num(summary.created_count) : '—'}</strong></article>
       <article className="panel"><p title={tr('analytics.includesDeliveryPaymentIsNotVerified')}>{tr('analytics.completedOrderTotal')}</p>
-        <strong>{summary ? rubles(summary.completed_amount) : '—'}</strong>
-        {summary && <p>{tr('navigation.dishes')} {rubles(summary.items_amount)} {tr('analytics.delivery')} {rubles(summary.delivery_amount)}</p>}
+        <strong>{summary ? rupees(summary.completed_amount) : '—'}</strong>
+        {summary && <p>{tr('navigation.dishes')} {rupees(summary.items_amount)} {tr('analytics.delivery')} {rupees(summary.delivery_amount)}</p>}
       </article>
       <article className="panel"><p>{tr('analytics.averageOrderValue')}</p><strong>{average(summary?.average_check ?? null)}</strong>
         {summary && <p>{tr('analytics.completedOrders')} {num(summary.completed_count)}</p>}</article>

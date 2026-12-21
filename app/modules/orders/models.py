@@ -51,7 +51,7 @@ ACTIVE_STATUSES = (
 def money(column: str, table: str) -> CheckConstraint:
     return CheckConstraint(
         f"{column} >= 0 AND {column} < 'Infinity'::numeric AND {column} = trunc({column})",
-        name=f"{table}_{column}_rubles",
+        name=f"{table}_{column}_whole",
     )
 
 
@@ -86,7 +86,7 @@ class Order(Base):
         money("delivery_fee", "orders"),
         money("total", "orders"),
         CheckConstraint("total = subtotal + delivery_fee", name="order_sum"),
-        CheckConstraint("currency = 'RUB'", name="order_currency"),
+        CheckConstraint("currency = 'INR'", name="order_currency"),
         CheckConstraint("cancellation_deadline_at >= created_at", name="order_deadline"),
         CheckConstraint(
             "(fulfillment_type = 'DELIVERY' AND table_number IS NULL "

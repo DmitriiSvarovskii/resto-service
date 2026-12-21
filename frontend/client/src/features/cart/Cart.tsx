@@ -3,7 +3,7 @@ import { LanguageSwitch } from '../../i18n/Language'
 import { ArrowLeft, Minus, Plus, Trash2 } from 'lucide-react'
 import { Button, IconButton, BottomSheet } from '../../components/ui'
 import { ProductImage } from '../../components/ProductImage'
-import { rubles, type Product } from '../catalog/model'
+import { rupees, type Product } from '../catalog/model'
 import { issue, remaining, type Line } from './model'
 import { useBasket } from './useCart'
 
@@ -42,7 +42,7 @@ function Row({ line, product, compact }: { line: Line; product?: Product; compac
       {!compact && <strong>{line.product_name}</strong>}
       {!compact && product?.weight != null && <small>{tr('menu.weight', { weight: num(product.weight) })}</small>}
       {line.selected_modifiers.map(m => <small key={m.id}>{m.name}
-        {BigInt(m.price_delta) > 0n && ' +' + rubles(m.price_delta)}</small>)}
+        {BigInt(m.price_delta) > 0n && ' +' + rupees(m.price_delta)}</small>)}
       {compact && !line.selected_modifiers.length && tr('cart.noExtras')}
       {!!editable && <small className="change">{tr('common.edit')}</small>}
     </span>
@@ -57,9 +57,9 @@ function Row({ line, product, compact }: { line: Line; product?: Product; compac
     </div>
     {!line.is_available && <p className="warning">{tr('cart.excluded', { reason: line.issues.map(issue).join(' ') || tr('cart.invalid') })}</p>}
     {line.previous_unit_total !== null && <p className="warning">
-      {tr('cart.price', { old: rubles(line.previous_unit_total), price: rubles(line.unit_total) })}
+      {tr('cart.price', { old: rupees(line.previous_unit_total), price: rupees(line.unit_total) })}
     </p>}
-    <div className="split"><LineStepper line={line} /><strong>{rubles(line.item_total)}</strong></div>
+    <div className="split"><LineStepper line={line} /><strong>{rupees(line.item_total)}</strong></div>
   </li>
 }
 
@@ -86,7 +86,7 @@ interface Delivery { delivery_fee: string; minimum_delivery_order_amount: string
 function Gap({ delivery }: { delivery?: Delivery }) {
   const { data } = useBasket()
   const gap = remaining(data?.subtotal ?? '0', delivery?.minimum_delivery_order_amount)
-  return gap > 0n ? <p className="hint">{tr('cart.gap', { amount: rubles(gap) })}</p> : null
+  return gap > 0n ? <p className="hint">{tr('cart.gap', { amount: rupees(gap) })}</p> : null
 }
 
 export function CartBar({ go, delivery }: { go: () => void; delivery?: Delivery }) {
@@ -94,7 +94,7 @@ export function CartBar({ go, delivery }: { go: () => void; delivery?: Delivery 
   if (!data?.items.length) return null
   return <footer className="dock">
     <Gap delivery={delivery} />
-    <Button onClick={go}><span>{tr('cart.count', { units: num(data.total_units) })}</span><span>{rubles(data.subtotal)}</span></Button>
+    <Button onClick={go}><span>{tr('cart.count', { units: num(data.total_units) })}</span><span>{rupees(data.subtotal)}</span></Button>
   </footer>
 }
 
@@ -114,10 +114,10 @@ export function CartScreen({ back, products, delivery, modeKnown, reason, checko
       <ul>{data.items.map(line => <Row key={line.id} line={line} product={products.get(line.product_id)} />)}</ul>
       <div className="totals">
         {reason && <p className="warning">{reason}</p>}
-        <div className="split">{tr('common.food')} <span>{rubles(data.subtotal)}</span></div>
-        {delivery && <div className="split">{tr('common.delivery')} <span>{rubles(delivery.delivery_fee)}</span></div>}
+        <div className="split">{tr('common.food')} <span>{rupees(data.subtotal)}</span></div>
+        {delivery && <div className="split">{tr('common.delivery')} <span>{rupees(delivery.delivery_fee)}</span></div>}
         {modeKnown ? <strong className="split">{tr('cart.estimate')}
-          <span>{rubles(BigInt(data.subtotal) + BigInt(delivery?.delivery_fee ?? '0'))}</span>
+          <span>{rupees(BigInt(data.subtotal) + BigInt(delivery?.delivery_fee ?? '0'))}</span>
         </strong> : <p>{tr('cart.method')}</p>}
       </div>
       <Button disabled={!!(reason || status || pending || fetching)} onClick={checkout}>{tr('cart.checkout')}</Button>
