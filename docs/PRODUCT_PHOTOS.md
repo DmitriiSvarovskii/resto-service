@@ -12,12 +12,29 @@
 
 ## Production
 
-Пример для сервиса с пользователем resto и группы Nginx www-data. Замените их фактическими значениями. Каталог не должен быть внутри проекта или dist. Все процессы API должны использовать один постоянный диск, включая .pending и products. В окружении backend задайте MEDIA_ROOT=/var/lib/resto-service/media. Для systemd при ограничениях записи разрешите этот путь через ReadWritePaths. Подкаталоги products должны быть доступны Nginx для обхода. Подойдёт UMask=0027 при наследовании группы www-data от setgid-каталога.
+Backend работает от resto-service с UMask=0077, Nginx — от www-data. Маску не меняйте. Процесс backend должен входить в группу www-data для установки setgid и смены группы файла. Если нужно, добавьте SupplementaryGroups=www-data в секцию [Service] и перезапустите сервис после daemon-reload. Каталог не должен быть внутри проекта или dist. Все процессы API должны использовать один постоянный диск, включая .pending и products. В окружении backend задайте MEDIA_ROOT=/var/lib/resto-service/media. Для systemd при ограничениях записи разрешите этот путь через ReadWritePaths. При публикации backend явно задаёт 2750 для products, каталога ресторана и каталога блюда по порядку. Дочерние каталоги наследуют группу www-data. Перенос файла не меняет группу автоматически, поэтому перед атомарным переименованием backend берёт группу конечного каталога и выставляет 0640. Каталог .pending остаётся приватным (0700).
 
 ~~~sh
-sudo install -d -o resto -g www-data -m 2750 /var/lib/resto-service/media
-sudo install -d -o resto -g www-data -m 2750 /var/lib/resto-service/media/products
-sudo install -d -o resto -g www-data -m 0700 /var/lib/resto-service/media/.pending
+sudo install -d -o resto-service -g www-data -m 2750 /var/lib/resto-service/media
+sudo install -d -o resto-service -g www-data -m 2750 /var/lib/resto-service/media/products
+sudo install -d -o resto-service -g www-data -m 0700 /var/lib/resto-service/media/.pending
+sudo chmod 00700 /var/lib/resto-service/media/.pending
+~~~
+
+Для уже загруженных фото один раз восстановите группу и права в выделенном дереве products. Сначала проверьте путь к MEDIA_ROOT. Корень media и products должны принадлежать resto-service:www-data. Нужен доступ на проход через все родительские каталоги.
+
+~~~sh
+photos=/var/lib/resto-service/media/products
+sudo find "$photos" -type d -exec chgrp www-data {} + -exec chmod 2750 {} +
+sudo find "$photos" -type f -name '*.webp' -exec chgrp www-data {} + -exec chmod 0640 {} +
+~~~
+
+После загрузки нового блюда проверьте права и чтение от имени Nginx, подставив путь к файлу.
+
+~~~sh
+file=/var/lib/resto-service/media/products/RESTAURANT_ID/PRODUCT_ID/PHOTO.webp
+namei -l "$file"
+sudo -u www-data test -r "$file" && echo OK
 ~~~
 
 В server панели и Mini App добавьте раздачу опубликованных файлов. Не публикуйте MEDIA_ROOT целиком. При разных доменах оба должны обслуживать один путь. Если настроена CSP, для предпросмотра в панели добавьте blob: в img-src, сохраните 'self' и разрешённые внешние источники.
@@ -46,10 +63,10 @@ location = /api/v1/admin/product-photos {
 }
 ~~~
 
-Настройте ежедневную очистку только неподтверждённых загрузок. Например, строка в /etc/cron.d/resto-photos при запуске от пользователя resto:
+Настройте ежедневную очистку только неподтверждённых загрузок. Например, строка в /etc/cron.d/resto-photos при запуске от пользователя resto-service:
 
 ~~~cron
-17 3 * * * resto find /var/lib/resto-service/media/.pending -type f -mmin +1440 -delete
+17 3 * * * resto-service find /var/lib/resto-service/media/.pending -type f -mmin +1440 -delete
 ~~~
 
 ## Проверка

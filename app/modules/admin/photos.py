@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 import re
 import struct
 from io import BytesIO
@@ -71,7 +72,10 @@ def stage(root: Path, rid: UUID, actor: UUID, source: BinaryIO) -> UUID:
     content = optimize(source)
     token = uuid4()
     target = pending(root, rid, actor, token)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    private = root / ".pending"
+    private.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private.chmod(0o700)
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=target.parent, prefix=".upload-", delete=False) as file:
         temporary = Path(file.name)
         try:
@@ -113,8 +117,18 @@ def publish(root: Path, rid: UUID, actor: UUID, product: UUID, token: UUID) -> s
     source = pending(root, rid, actor, token)
     relative = f"products/{rid}/{product}/{uuid4().hex}.webp"
     target = checked(root, relative)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    source.chmod(0o644)
+    # Set setgid before creating each child, even with a restrictive service umask.
+    directory = root
+    for part in target.parent.relative_to(root).parts:
+        directory /= part
+        directory.mkdir(mode=0o750, exist_ok=True)
+        directory.chmod(0o2750)
+
+    # Rename preserves the inode's original group from the private staging tree.
+    gid = target.parent.stat().st_gid
+    if source.stat().st_gid != gid:
+        os.chown(source, -1, gid)
+    source.chmod(0o640)
     source.replace(target)
     # The old image remains live until the SQL commit succeeds.
     return "/media/" + relative
