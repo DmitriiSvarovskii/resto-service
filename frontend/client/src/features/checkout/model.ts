@@ -36,10 +36,9 @@ export interface Receipt { id: string; order_number: number; status: Status; tot
 export function validate(draft: Draft, mode: Mode) {
   const errors: Partial<Record<keyof Draft, string>> = {}
   const phone = draft.phone.trim()
-  const digits = phone.replace(/[- ()]/g, '')
-  if (phone.length > 40 || !/^\+[0-9 ()-]+$/.test(phone) || !/^\+[1-9]\d{3,14}$/.test(digits)) {
-    errors.phone = tr('checkout.phoneError')
-  }
+  if (!phone) errors.phone = tr('checkout.phoneError')
+  else if ([...phone].length > 40) errors.phone = tr('checkout.length', { limit: num(40) })
+  else if (phone.includes('\0')) errors.phone = tr('checkout.invalid')
   if (mode === 'DELIVERY') {
     if (!draft.address.trim()) errors.address = tr('checkout.addressError')
     if (!draft.point || !(Math.abs(draft.point.lat) <= 90 && Math.abs(draft.point.lng) <= 180)) {

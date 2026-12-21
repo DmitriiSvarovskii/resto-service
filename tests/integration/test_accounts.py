@@ -69,7 +69,7 @@ async def test_profile(
     updated = (await client.get(ME, headers=headers)).json()
     assert updated["id"] == profile["id"]
     assert updated["first_name"] == "Updated"
-    assert updated["phone"] == "+12025550123"
+    assert updated["phone"] == body["phone"]
     assert updated["role"] == "ADMIN"
     account = (await isolated.scalars(select(User))).one()
     assert require_admin(account).role == Role.ADMIN

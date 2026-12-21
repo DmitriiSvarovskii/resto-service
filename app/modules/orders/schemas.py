@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
-from app.core.validation import SafeText
+from app.core.validation import Phone, SafeText
 from app.modules.cart.schemas import CartView
 from app.modules.orders import transitions
 from app.modules.orders.models import Fulfillment, Status
@@ -19,7 +19,6 @@ from app.modules.restaurants.schemas import (
     Subtotal,
     UnitAmount,
 )
-from app.modules.users.schemas import ProfileUpdate
 
 
 class PreviewRequest(BaseModel):
@@ -32,17 +31,12 @@ class PreviewRequest(BaseModel):
 class Checkout(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    customer_phone: str = Field(max_length=40)
+    customer_phone: Phone
     customer_comment: SafeText | None = Field(default=None, max_length=500)
     cart_version: int = Field(strict=True, ge=0)
     expected_subtotal: Subtotal
     expected_delivery_fee: Fee
     expected_total: GrandTotal
-
-    @field_validator("customer_phone")
-    @classmethod
-    def normalize_phone(cls, value: str) -> str:
-        return ProfileUpdate(phone=value).phone
 
     @field_validator("expected_subtotal", "expected_delivery_fee", "expected_total", mode="before")
     @classmethod

@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.core.validation import postgres_text
+from app.core.validation import Phone, postgres_text
 from app.modules.catalog.schemas import ProductPage as CatalogPage
 from app.modules.localization.schemas import TranslationChanges, TranslationsView
 from app.modules.orders.models import Fulfillment, Status
@@ -24,7 +24,6 @@ from app.modules.orders.transitions import allowed_transitions
 from app.modules.restaurants.hours import Week
 from app.modules.restaurants.schemas import Fee, Latitude, Longitude, PublicRestaurant, PublicSettings, Rupees
 from app.modules.restaurants.zones import validate_zone
-from app.modules.users.schemas import ProfileUpdate
 
 Name = Annotated[str, Field(min_length=1, max_length=200)]
 Description = Annotated[str, Field(max_length=2000)]
@@ -180,12 +179,7 @@ class RestaurantPatch(Patch):
     address: str | None = Field(default=None, min_length=1, max_length=500)
     latitude: Latitude | None = None
     longitude: Longitude | None = None
-    phone: str | None = Field(default=None, max_length=40)
-
-    @field_validator("phone")
-    @classmethod
-    def normalize(cls, value: str | None) -> str | None:
-        return ProfileUpdate(phone=value).phone if value is not None else None
+    phone: Phone | None = None
 
 
 class SettingsPatch(Patch):

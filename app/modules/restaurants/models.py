@@ -30,7 +30,7 @@ class Restaurant(Base):
     timezone: Mapped[str] = mapped_column(String(255), server_default="Europe/Moscow")
     description: Mapped[str | None] = mapped_column(String(2000))
     address: Mapped[str | None] = mapped_column(String(500))
-    phone: Mapped[str | None] = mapped_column(String(16))
+    phone: Mapped[str | None] = mapped_column(String(40))
     latitude: Mapped[Decimal | None] = mapped_column(Numeric)
     longitude: Mapped[Decimal | None] = mapped_column(Numeric)
     currency: Mapped[str] = mapped_column(String(3), server_default="INR")

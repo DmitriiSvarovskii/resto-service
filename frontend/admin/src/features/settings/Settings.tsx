@@ -21,7 +21,7 @@ const cards = {
   hours: { title: 'hours.title', help: 'hours.help', labels: {} },
   info: {
     title: 'settings.restaurantInformation',
-    help: 'settings.enterThePhoneNumberInInternational',
+    help: 'settings.phoneHint',
     labels: { address: 'settings.address', phone: 'settings.contactNumber' },
   },
   delivery: {
@@ -113,10 +113,7 @@ function Card({ block, restaurant, draft, change, content }: {
         if (error instanceof ApiError && error.code === 'INVALID_COORDINATES') {
           show({ latitude: error.message })
         }
-        const phone = error instanceof ApiError && error.status === 422 && 'phone' in body
-        if (phone && Object.keys(body).length === 1) show({ phone: 'settings.checkThePhoneNumber' })
-        notify({ error: true, text: phone ? 'settings.checkTheDetailsIncludingTheInternational' :
-          error instanceof ApiError ? error.message : 'catalog.couldNotSaveChanges' })
+        notify({ error: true, text: error instanceof ApiError ? error.message : 'catalog.couldNotSaveChanges' })
       } finally {
         setSaving(false)
         if (content) void client.invalidateQueries({ queryKey: languageKey })

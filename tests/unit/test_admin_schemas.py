@@ -15,7 +15,7 @@ from app.modules.orders.transitions import allowed_transitions
         (dto.RestaurantPatch, {"is_active": False}),
         (dto.RestaurantPatch, {"currency": "USD"}),
         (dto.RestaurantPatch, {"latitude": -91}),
-        (dto.RestaurantPatch, {"phone": "123"}),
+        (dto.RestaurantPatch, {"phone": "1" * 41}),
         (dto.SettingsPatch, {"max_cart_units": 0}),
         (dto.SettingsPatch, {"accepting_orders": "true"}),
         (dto.SettingsPatch, {"delivery_fee": "0.001"}),
@@ -48,7 +48,7 @@ def test_partial_updates() -> None:
     assert patch.model_dump(exclude_unset=True) == {"delivery_fee": Decimal(250)}
     assert dto.CategoryPatch(parent_id=None).model_fields_set == {"parent_id"}
     assert dto.ModifierPatch(price_delta=Decimal(0)).price_delta == 0
-    assert dto.RestaurantPatch(phone="+1 202 555 0123").phone == "+12025550123"
+    assert dto.RestaurantPatch(phone="+1 202 555 0123").phone == "+1 202 555 0123"
     uid = uuid4()
     with pytest.raises(ValidationError):
         dto.Assignments(modifier_group_ids=[uid, uid])

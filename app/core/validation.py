@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import AfterValidator
+from pydantic import AfterValidator, StringConstraints
 
 
 def postgres_text(value: str) -> str:
@@ -11,3 +11,6 @@ def postgres_text(value: str) -> str:
 
 
 SafeText = Annotated[str, AfterValidator(postgres_text)]
+Phone = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), AfterValidator(postgres_text)
+]

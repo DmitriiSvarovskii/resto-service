@@ -1,10 +1,8 @@
-import re
 from uuid import UUID
 
-import phonenumbers
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.validation import SafeText
+from app.core.validation import Phone, SafeText
 from app.modules.users.models import Role
 
 
@@ -32,17 +30,4 @@ class Profile(BaseModel):
 class ProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    phone: str = Field(max_length=40)
-
-    @field_validator("phone")
-    @classmethod
-    def normalize_phone(cls, value: str) -> str:
-        if not re.fullmatch(r"\+[0-9 ()-]+", value.strip()):
-            raise ValueError("International number required")
-        try:
-            number = phonenumbers.parse(value.strip(), None)
-        except phonenumbers.NumberParseException:
-            raise ValueError("Invalid phone") from None
-        if not phonenumbers.is_valid_number(number):
-            raise ValueError("Invalid phone")
-        return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
+    phone: Phone

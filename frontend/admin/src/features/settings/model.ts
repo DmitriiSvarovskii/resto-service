@@ -81,8 +81,7 @@ export const forms = {
     timezone: z.string().min(1, 'validation.chooseATimeZone'),
     name: text(200).refine(Boolean, 'validation.enterAName'),
     description: optional(2000), address: optional(500),
-    phone: text(40).refine(value => !value || (/^[+][0-9 ()-]+$/.test(value) && /[0-9]/.test(value)),
-      'validation.enterAnInternationalPhoneNumberStarting').transform(value => value || null),
+    phone: optional(40),
     latitude: coordinate(90).transform(value => value || null),
     longitude: coordinate(180).transform(value => value || null),
   }).refine(data => Boolean(data.latitude) === Boolean(data.longitude), {

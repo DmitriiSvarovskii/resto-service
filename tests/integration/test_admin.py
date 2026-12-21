@@ -267,7 +267,7 @@ async def test_restaurant(client: AsyncClient, store: Store, staff: dict[str, st
     client.headers.update(staff)
     path = ADMIN + "/restaurant"
     values = {"phone": "+1 202 555 0123", "latitude": 55, "longitude": 37, "name": "Bistro"}
-    assert (await client.patch(path, json=values)).json()["phone"] == "+12025550123"
+    assert (await client.patch(path, json=values)).json()["phone"] == values["phone"]
     assert (await client.patch(path, json={"latitude": None})).status_code == 422
     assert (await client.get(path)).json()["latitude"] == "55"
     assert (await client.patch(path, json={"currency": "USD"})).status_code == 422

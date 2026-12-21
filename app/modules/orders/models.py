@@ -117,7 +117,7 @@ class Order(Base):
     status: Mapped[str] = mapped_column(String(32))
     fulfillment_type: Mapped[str] = mapped_column(String(16))
     customer_name: Mapped[str] = mapped_column(String(513))
-    customer_phone: Mapped[str] = mapped_column(String(16))
+    customer_phone: Mapped[str] = mapped_column(String(40))
     customer_comment: Mapped[str | None] = mapped_column(String(500))
     courier_comment: Mapped[str | None] = mapped_column(String(500))
     delivery_area_id: Mapped[UUID | None]

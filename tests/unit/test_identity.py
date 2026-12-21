@@ -48,8 +48,8 @@ async def test_anonymous(client: AsyncClient) -> None:
 
 
 def test_phone() -> None:
-    assert ProfileUpdate(phone="+1 (202) 555-0123").phone == "+12025550123"
-    for phone in ["123", "+1", "+1 202 555 0123 ext 123"]:
+    assert ProfileUpdate(phone="  (202) 555-0123 ").phone == "(202) 555-0123"
+    for phone in ["", "   ", "1" * 41]:
         with pytest.raises(ValidationError):
             ProfileUpdate(phone=phone)
 

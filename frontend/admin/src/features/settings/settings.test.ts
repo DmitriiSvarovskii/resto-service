@@ -57,7 +57,7 @@ describe('restaurant settings', () => {
     const info = fields('info', restaurant)
     expect(forms.info.parse({ ...info, latitude: '-90', longitude: '180' }).latitude).toBe('-90')
     expect(forms.info.parse({ ...info, latitude: '0,5', longitude: '0' }).latitude).toBe('0.5')
-    for (const changes of [{ name: ' ' }, { name: 'a'.repeat(201) }, { phone: '123' }, { address: 'a'.repeat(501) },
+    for (const changes of [{ name: ' ' }, { name: 'a'.repeat(201) }, { phone: '1'.repeat(41) }, { address: 'a'.repeat(501) },
       { latitude: '0' }, { latitude: '-90.000000000000001', longitude: '0' }, { latitude: '0', longitude: '181' }]) {
       expect(forms.info.safeParse({ ...info, ...changes }).success).toBe(false)
     }

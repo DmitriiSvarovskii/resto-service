@@ -28,7 +28,7 @@ DELIVERY = {
 @pytest.mark.parametrize(
     "change",
     [
-        {"customer_phone": "invalid"},
+        {"customer_phone": "   "},
         {"delivery_address": "  "},
         {"delivery_address": "bad\x00address"},
         {"customer_comment": "bad\x00comment"},
@@ -63,7 +63,7 @@ def test_required_fields(field: str) -> None:
 def test_normalized_fingerprint() -> None:
     order = Delivery.model_validate(DELIVERY)
     same = Delivery.model_validate(
-        DELIVERY | {"customer_phone": "+12025550123", "delivery_latitude": Decimal("55.00")}
+        DELIVERY | {"customer_phone": "  +1 202 555 0123  ", "delivery_latitude": Decimal("55.00")}
     )
     assert fingerprint(order) == fingerprint(same)
     assert fingerprint(order) != fingerprint(order.model_copy(update={"customer_comment": "new"}))
