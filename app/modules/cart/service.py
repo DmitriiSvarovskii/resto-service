@@ -14,6 +14,7 @@ from app.modules.catalog import service as catalog
 from app.modules.catalog.models import Modifier, Product
 from app.modules.catalog.schemas import ProductView
 from app.modules.localization.repository import fields, localize
+from app.modules.restaurants.hours import status as hours_status
 from app.modules.restaurants.models import Restaurant, RestaurantSettings
 
 
@@ -90,8 +91,11 @@ async def view(
         issues.append("CART_INVALID_ITEMS")
     if not restaurant.is_active:
         issues.append("RESTAURANT_INACTIVE")
+    hours = hours_status(settings.working_hours, restaurant.timezone)
     if not settings.accepting_orders:
         issues.append("RESTAURANT_NOT_ACCEPTING_ORDERS")
+    elif hours is not None and hours.current is None:
+        issues.append("RESTAURANT_CLOSED")
     if not (settings.delivery_enabled or settings.dine_in_enabled):
         issues.append("NO_FULFILLMENT_METHOD")
     return CartView(

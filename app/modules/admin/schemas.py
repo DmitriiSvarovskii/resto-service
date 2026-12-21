@@ -21,6 +21,7 @@ from app.modules.localization.schemas import TranslationChanges, TranslationsVie
 from app.modules.orders.models import Fulfillment, Status
 from app.modules.orders.schemas import Checkout, HistoryEntry, OrderPage, OrderSummary, OrderView
 from app.modules.orders.transitions import allowed_transitions
+from app.modules.restaurants.hours import Week
 from app.modules.restaurants.schemas import Fee, Latitude, Longitude, PublicRestaurant, Rupees
 from app.modules.restaurants.zones import validate_zone
 from app.modules.users.schemas import ProfileUpdate
@@ -162,6 +163,9 @@ class RestaurantPatch(Patch):
 
 
 class SettingsPatch(Patch):
+    nullable = frozenset({"working_hours", "average_delivery_time_minutes"})
+    working_hours: Week | None = None
+    average_delivery_time_minutes: Annotated[int, Field(strict=True, gt=0, le=2147483647)] | None = None
     accepting_orders: StrictBool | None = None
     delivery_enabled: StrictBool | None = None
     dine_in_enabled: StrictBool | None = None

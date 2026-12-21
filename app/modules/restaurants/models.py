@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, false, func, true
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -44,6 +45,14 @@ class Restaurant(Base):
 class RestaurantSettings(Base):
     __tablename__ = "restaurant_settings"
     __table_args__ = (
+        CheckConstraint(
+            "average_delivery_time_minutes > 0",
+            name="positive_delivery_minutes",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(working_hours) = 'array' AND jsonb_array_length(working_hours) = 7",
+            name="weekly_hours_length",
+        ),
         CheckConstraint("max_cart_units <= 1000", name="cap_restaurant_settings_max_cart_units"),
         CheckConstraint("max_cart_items <= 500", name="cap_restaurant_settings_max_cart_items"),
         CheckConstraint(
@@ -73,6 +82,8 @@ class RestaurantSettings(Base):
     minimum_delivery_order_amount: Mapped[Decimal] = mapped_column(Numeric, server_default="1000")
     max_cart_items: Mapped[int] = mapped_column(server_default="50")
     max_cart_units: Mapped[int] = mapped_column(server_default="100")
+    working_hours: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    average_delivery_time_minutes: Mapped[int | None]
     accepting_orders: Mapped[bool] = mapped_column(server_default=false())
     delivery_enabled: Mapped[bool] = mapped_column(server_default=true())
     dine_in_enabled: Mapped[bool] = mapped_column(server_default=true())

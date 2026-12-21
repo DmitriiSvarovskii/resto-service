@@ -60,6 +60,7 @@ export function barrier(cart?: Cart, place?: Restaurant, mode?: Mode, minimum?: 
   if (!cart?.items.length) return tr('checkout.cartEmpty')
   if (!place) return tr('checkout.terms')
   if (!place.is_active || !place.settings.accepting_orders) return tr('checkout.paused')
+  if (place.hours_status && !place.hours_status.current) return tr('errors.RESTAURANT_CLOSED')
   if (!mode || !modes(place.settings).includes(mode)) return tr('checkout.method')
   if (!cart.can_checkout || cart.items.some(row => !row.is_available)) {
     return cart.issues.map(issue).join(' ') || tr('checkout.available')

@@ -11,6 +11,8 @@ from pydantic import (
     WithJsonSchema,
 )
 
+from app.modules.restaurants.hours import HoursStatus, Week
+
 Latitude = Annotated[Decimal, Field(ge=-90, le=90)]
 Longitude = Annotated[Decimal, Field(ge=-180, le=180)]
 
@@ -96,6 +98,8 @@ class PublicSettings(BaseModel):
     minimum_delivery_order_amount: Rupees
     max_cart_items: int = Field(ge=1, le=500)
     max_cart_units: int = Field(ge=1, le=1000)
+    working_hours: Week | None = None
+    average_delivery_time_minutes: int | None = None
     accepting_orders: bool
     delivery_enabled: bool
     dine_in_enabled: bool
@@ -114,3 +118,8 @@ class PublicRestaurant(BaseModel):
     currency: Literal["INR"]
     is_active: bool
     settings: PublicSettings
+
+
+class RestaurantInfo(PublicRestaurant):
+    timezone: str
+    hours_status: HoursStatus | None = None

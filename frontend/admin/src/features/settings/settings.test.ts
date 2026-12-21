@@ -11,6 +11,8 @@ const restaurant: Restaurant = {
   timezone: 'Europe/Moscow', id: 'one', name: 'Кафе', address: null, phone: null, description: null, currency: 'RUB',
   latitude: null, longitude: null, is_active: true,
   settings: {
+    working_hours: null,
+    average_delivery_time_minutes: null,
     accepting_orders: true, delivery_enabled: false, dine_in_enabled: true,
     cancellation_timeout_seconds: 307, delivery_fee: '200', minimum_delivery_order_amount: '1000',
     max_cart_items: 10, max_cart_units: 25,

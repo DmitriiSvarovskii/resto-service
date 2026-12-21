@@ -20,6 +20,7 @@ from app.modules.orders.models import (
 )
 from app.modules.orders.pricing import calculate, confirm, fingerprint
 from app.modules.orders.schemas import Delivery, DineIn, OrderView, Preview
+from app.modules.restaurants.hours import status as hours_status
 from app.modules.users.models import User
 from app.modules.users.service import active
 
@@ -105,6 +106,9 @@ async def checkout(
     assert cart is not None
     lines = await snapshots(session, state)
     now = datetime.now(UTC)
+    hours = hours_status(restaurant.settings.working_hours, restaurant.timezone, now)
+    if hours is not None and hours.current is None:
+        raise AppError(409, "RESTAURANT_CLOSED", "Ресторан закрыт")
     timeout = timedelta(seconds=restaurant.settings.cancellation_timeout_seconds)
     order = Order(
         restaurant_id=restaurant.id,

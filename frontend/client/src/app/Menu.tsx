@@ -23,6 +23,7 @@ export function MenuPage() {
   const preference = useLanguage(user)
   const language = currentLanguage()
   const place = useQuery({
+    refetchInterval: 30_000, refetchIntervalInBackground: false, refetchOnWindowFocus: 'always',
     queryKey: ['restaurant', language], gcTime: 0, queryFn: ({ signal }) => read<Restaurant>('/restaurant', signal, language),
   })
   const menu = useQuery({
@@ -57,7 +58,7 @@ export function MenuPage() {
   }, [location, navigate])
   useEffect(() => {
     if (user?.client && !locked && !success) void refresh({ cancelRefetch: false })
-  }, [basket, ordering, locked, success, user?.client, refresh])
+  }, [basket, ordering, locked, success, user?.client, refresh, settings?.accepting_orders, place.data?.hours_status?.current, place.data?.is_active])
   const back = useCallback(() => {
     if (location.state?.fromMenu) navigate(-1)
     else navigate('/' + location.search, { replace: true })

@@ -10,12 +10,14 @@ import { Button, Input } from '@/components/ui'
 import { State } from '@/components/State'
 import { useRestaurant, useUpdateRestaurant } from '@/hooks/useRestaurant'
 import { exclusive } from '@/utils'
+import { Hours } from './Hours'
 import { Timezone } from './Timezone'
 import { Location } from './Location'
 import { draftValues, legacyDuration, changes, fields, forms, type Block, type Restaurant } from './model'
 import { Controls, Message, type Notice } from './Controls'
 
 const cards = {
+  hours: { title: 'hours.title', help: 'hours.help', labels: {} },
   info: {
     title: 'settings.restaurantInformation',
     help: 'settings.enterThePhoneNumberInInternational',
@@ -24,7 +26,8 @@ const cards = {
   delivery: {
     title: 'method.DELIVERY',
     help: 'settings.deliveryIsAddedToTheCost',
-    labels: { delivery_fee: 'settings.deliveryFee', minimum_delivery_order_amount: 'settings.minimumOrderAmount' },
+    labels: { delivery_fee: 'settings.deliveryFee', minimum_delivery_order_amount: 'settings.minimumOrderAmount',
+      average_delivery_time_minutes: 'hours.estimate' },
   },
   cancellation: {
     title: 'settings.customerCancellationWindow',
@@ -118,7 +121,9 @@ function Card({ block, restaurant, draft, change, content }: {
           return dirty
         } }} />
       </fieldset>}
-      <div className="settings-fields">
+      {block === 'hours' && <Hours values={values} update={update} errors={errors}
+        disabled={saving} zone={restaurant.timezone} />}
+      {block !== 'hours' && <div className="settings-fields">
         {Object.entries(labels).map(([key, label]) => {
           const props = {
             value: values[key], disabled: saving, 'aria-invalid': !!errors[key],
@@ -131,7 +136,7 @@ function Card({ block, restaurant, draft, change, content }: {
             {errors[key] && <small id={key + '-error'} role="alert">{renderMessage(errors[key])}</small>}
           </label>
         })}
-      </div>
+      </div>}
       {block === 'info' && <Timezone value={values.timezone} disabled={saving}
         change={timezone => update({ timezone })} />}
       {block === 'info' && <Location latitude={values.latitude} longitude={values.longitude}
@@ -165,6 +170,7 @@ export function RestaurantSettings() {
     <Languages draft={languageDraft} change={setLanguageDraft} busy={busy} pending={pending} />
     <Controls restaurant={data} />
     {card('delivery')}
+    {card('hours')}
     {card('cancellation')}
     {card('cart')}
   </div>
