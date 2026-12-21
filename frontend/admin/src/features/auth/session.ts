@@ -320,7 +320,7 @@ export function patch<T>(path: string, body: object, before?: object) {
   return write<T>('patch', path, body, before)
 }
 
-export function write<T>(method: 'post' | 'patch' | 'put', path: string, body: object, before?: object) {
+export function write<T>(method: 'post' | 'patch' | 'put', path: string, body: object, before?: object, photo?: File) {
   const start = generation
   const key = ['uncertain-create', path]
   async function verifyWrite() {
@@ -342,8 +342,22 @@ export function write<T>(method: 'post' | 'patch' | 'put', path: string, body: o
     }
   }
   return authorized(async headers => {
+    let data = body
+    if (photo) {
+      const upload = await http.post<{ photo_token: string }>('/product-photos', photo, {
+        headers: { ...headers, 'Content-Type': 'application/octet-stream' }, timeout: 120000,
+      })
+      check(start)
+      if (!upload.data?.photo_token) throw new ApiError(422, 'PHOTO_INVALID')
+      if (before) {
+        await verifyWrite()
+        check(start)
+      }
+      data = { ...body, photo_token: upload.data.photo_token }
+      Reflect.deleteProperty(data, 'image_url')
+    }
     try {
-      const result = await http.request<T>({ method, url: path, data: body, headers })
+      const result = await http.request<T>({ method, url: path, data, headers })
       if (method === 'post' && stillCurrent(start)) queries.removeQueries({ queryKey: key })
       return result.data
     } catch (error) {

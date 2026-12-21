@@ -33,7 +33,7 @@ def apply_fields(
     row: Restaurant | RestaurantSettings | Category | Product | ModifierGroup | Modifier,
     data: dto.Patch,
 ) -> None:
-    for field in data.model_fields_set - {"translations", "delivery_areas"}:
+    for field in data.model_fields_set - {"translations", "delivery_areas", "photo_token"}:
         setattr(row, field, getattr(data, field))
 
 
@@ -113,17 +113,18 @@ async def category(
 
 async def product(
     session: AsyncSession, restaurant: Restaurant, data: dto.ProductPatch, uid: UUID | None = None
-) -> Product:
+) -> tuple[Product, str | None]:
     rid = restaurant.id
     if data.category_id is not None:
         await repo.entry(session, rid, Category, data.category_id)
     row = await repo.entry(session, rid, Product, uid) if uid else Product(restaurant_id=rid)
+    previous = row.image_url
     was_active = row.is_active if uid else None
     apply_fields(row, data)
     session.add(row)
     await session.flush()
     await save(session, restaurant, row, data.translations, data.model_fields_set, was_active)
-    return row
+    return row, previous
 
 
 async def group(

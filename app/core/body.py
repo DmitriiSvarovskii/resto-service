@@ -14,6 +14,11 @@ class BodyLimit:
             await self.app(scope, receive, send)
             return
 
+        # The authenticated photo endpoint enforces its own streaming limit.
+        if scope["method"] == "POST" and scope["path"] == "/api/v1/admin/product-photos":
+            await self.app(scope, receive, send)
+            return
+
         async def reject() -> None:
             error = Error(code="REQUEST_TOO_LARGE", message="Превышен размер запроса")
             response = JSONResponse(ErrorResponse(error=error).model_dump(), status_code=413)

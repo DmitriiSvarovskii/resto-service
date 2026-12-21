@@ -49,7 +49,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
   const client = useQueryClient()
   const [guard] = useState(exclusive)
   const [busy, setBusy] = useState(false)
-  const [rejecting, setRejecting] = useState(false)
+  const [target, setTarget] = useState<'CANCELLED' | 'REJECTED'>()
   const [reason, setReason] = useState('')
   const [notice, notify] = useState<{ text: string; error: boolean }>()
   const { data, error, refetch } = useQuery({
@@ -58,7 +58,8 @@ export function OrderDetails({ order, close, readOnly = false }: {
   })
   useDraft(!!reason, busy)
   const available = readOnly ? [] : actions(data?.allowed_transitions ?? [])
-  const canReject = available.some(action => action.status === 'REJECTED')
+  const cancelling = target === 'CANCELLED'
+  const permitted = available.some(action => action.status === target)
   const message = notice && <div className={'notice ' + (notice.error ? 'danger' : 'success')}
     role={notice.error ? 'alert' : 'status'}>{renderMessage(notice.text)}</div>
 
@@ -77,7 +78,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
         await client.cancelQueries({ queryKey: ['order', order.id] })
         verify()
         client.setQueriesData({ queryKey: ['order', order.id], exact: true }, updated)
-        setRejecting(false)
+        setTarget(undefined)
         setReason('')
         notify({ text: msg('orders.updated', { status: updated.status }), error: false })
       } catch (err) {
@@ -99,23 +100,25 @@ export function OrderDetails({ order, close, readOnly = false }: {
         </button>}
         {available.length > 0 && <div className="flex flex-wrap gap-2">
           {available.map(({ status, label }) => <Button key={status} disabled={busy || !!error}
-            className={status === 'REJECTED' ? 'outline-btn reject' : ''}
+            className={status === 'REJECTED' || status === 'CANCELLED' ? 'outline-btn reject' : ''}
             onClick={() => {
-              if (status === 'REJECTED') { notify(undefined); setRejecting(true) }
+              if (status === 'REJECTED' || status === 'CANCELLED') { notify(undefined); setTarget(status) }
               else void change(status)
             }}>{label}</Button>)}
         </div>}
-        {rejecting && (canReject || !!reason) && <Modal title={tr('orders.rejectOrder')} close={() => {
-          if (!busy && discard(!!reason)) { setRejecting(false); setReason(''); notify(undefined) }
+        {target && <Modal title={tr(cancelling ? 'orders.cancelQuestion' : 'orders.rejectOrder')} close={() => {
+          if (!busy && discard(!!reason)) { setTarget(undefined); setReason(''); notify(undefined) }
         }}>
-          <form className="details" onSubmit={event => { event.preventDefault(); void change('REJECTED') }}>
-            <label htmlFor="reason">{tr('orders.reasonForRejectionUpTo500')}</label>
-            <textarea className="field" id="reason" required disabled={busy} value={reason}
+          <form className="details" onSubmit={event => { event.preventDefault(); void change(target) }}>
+            <label htmlFor="reason">{tr(cancelling ? 'orders.cancelPrompt' : 'orders.reasonForRejectionUpTo500')}</label>
+            <textarea className="field" id="reason" required disabled={busy || !permitted} value={reason}
               onChange={event => setReason(event.target.value)} />
             {message}
             {error && <p role="alert">{tr('orders.couldNotVerifyTheStatusClose')}</p>}
-            {!canReject && <p role="alert">{tr('orders.theStatusHasChangedThisOrder')}</p>}
-            <Button className="confirm-reject" disabled={busy || !!error || !canReject}>{tr('orders.confirmRejection')}</Button>
+            {!permitted && <p role="alert">{tr(cancelling ? 'orders.cancelUnavailable' : 'orders.theStatusHasChangedThisOrder')}</p>}
+            <Button className="confirm-reject" disabled={busy || !!error || !permitted || !reason.trim()}>
+              {tr(cancelling ? 'orders.confirmCancellation' : 'orders.confirmRejection')}
+            </Button>
           </form>
         </Modal>}
         <div><h3>{data.customer_name}</h3>{data.customer_phone}</div>

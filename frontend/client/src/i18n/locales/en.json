@@ -1,4 +1,5 @@
 {
+  "orders.cancellationReason": "Cancellation reason · {{reason}}",
   "area.label": "Delivery area",
   "area.choose": "Select a delivery area",
   "area.unavailable": "Delivery options have changed. Refresh and check the area.",

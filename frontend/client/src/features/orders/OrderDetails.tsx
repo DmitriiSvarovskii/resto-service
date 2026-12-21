@@ -24,7 +24,7 @@ function StatusCard({ order }: { order: Order }) {
       </div>
       <small>{tr('orders.stage', { current: num(stage.current), total: num(stage.steps.length) })} · {fulfillment(mode)}</small>
     </>}
-    {status === 'CANCELLED' && order.cancellation_reason && <p>{order.cancellation_reason}</p>}
+    {status === 'CANCELLED' && order.cancellation_reason && <p>{tr('orders.cancellationReason', { reason: order.cancellation_reason })}</p>}
     {status === 'REJECTED' && order.rejection_reason && <p>{order.rejection_reason}</p>}
   </section>
 }

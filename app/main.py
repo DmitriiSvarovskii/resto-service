@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
+from starlette.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.router import api_router
@@ -40,12 +41,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title=config.app_name,
         lifespan=lifespan,
         description=(
-            "Размер тела до 128 КиБ. Денежные значения в ответах — строки целых рупий. "
+            "Размер тела до 128 КиБ, загрузка фото блюда до 20 МиБ. Денежные значения в ответах — строки целых рупий. "
             "Клиент использует Telegram Bearer JWT. Для /admin нужны cookie панели и роль ADMIN. "
             "503 DATABASE_BUSY означает превышение ожидания блокировки."
         ),
     )
     application.state.settings = config
+    application.state.photo_slots = asyncio.Semaphore(1)
+    if config.app_env.lower() == "development":
+        directory = config.media_root / "products"
+        directory.mkdir(parents=True, exist_ok=True)
+        application.mount("/media/products", StaticFiles(directory=directory), name="product_media")
     application.add_middleware(BodyLimit, limit=128 * 1024)
     application.add_middleware(AdminCors, config=config)
     register_handlers(application)

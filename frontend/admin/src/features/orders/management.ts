@@ -22,7 +22,7 @@ export function listOptions(page: number, recent: boolean, status: string, metho
 const labels: Partial<Record<Status, Key>> = {
   CONFIRMED: 'orders.confirmOrder', PREPARING: 'orders.startPreparing',
   READY: 'orders.markAsReady', OUT_FOR_DELIVERY: 'orders.sendOutForDelivery',
-  COMPLETED: 'orders.completeOrder', REJECTED: 'orders.rejectOrderLabel',
+  COMPLETED: 'orders.completeOrder', REJECTED: 'orders.rejectOrderLabel', CANCELLED: 'orders.cancelOrder',
 }
 
 export function actions(allowed: Status[]) {
@@ -34,13 +34,14 @@ export function actions(allowed: Status[]) {
 
 export function statusRequest(id: string, status: Status, input = '') {
   const reason = input.trim()
-  if (status === 'REJECTED') {
-    if (!reason) throw new Error('orders.enterAReasonForRejection')
+  const needsReason = status === 'REJECTED' || status === 'CANCELLED'
+  if (needsReason) {
+    if (!reason) throw new Error(status === 'CANCELLED' ? 'errors.CANCELLATION_REASON_REQUIRED' : 'orders.enterAReasonForRejection')
     if (Array.from(reason).length > 500 || /[\uD800-\uDFFF]/u.test(reason) || reason.includes(String.fromCharCode(0))) {
       throw new Error('orders.enterValidTextUpTo500')
     }
   }
-  return { path: '/orders/' + id + '/status', body: status === 'REJECTED' ? { status, reason } : { status } }
+  return { path: '/orders/' + id + '/status', body: needsReason ? { status, reason } : { status } }
 }
 
 export function failure(error: unknown) {

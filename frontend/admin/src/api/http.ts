@@ -22,6 +22,10 @@ http.interceptors.response.use(response => response, (error: unknown) => {
   if (!axios.isAxiosError(error)) throw new ApiError(0, 'NETWORK')
   const { response, config } = error
   const code = response?.data?.error?.code
+  if (config?.url === '/product-photos' && ![401, 403].includes(response?.status ?? 0)) {
+    throw new ApiError(response?.status ?? 0, response?.status === 413 ? 'PHOTO_SIZE'
+      : typeof code === 'string' ? code : 'PHOTO_FAILED')
+  }
   const timeout = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
   throw new ApiError(response?.status ?? 0, typeof code === 'string' ? code : timeout ? 'TIMEOUT' : 'NETWORK',
     Number(response?.headers['retry-after']), ['post', 'patch', 'put'].includes(config?.method ?? ''))

@@ -89,7 +89,19 @@ class CategoryCreate(CategoryPatch):
     name: Name
 
 
+class PhotoUpload(BaseModel):
+    photo_token: UUID
+
+
 class ProductPatch(EntryPatch):
+    photo_token: UUID | None = None
+
+    @model_validator(mode="after")
+    def one_photo_source(self) -> Self:
+        if self.photo_token is not None and "image_url" in self.model_fields_set:
+            raise ValueError("Choose one image source")
+        return self
+
     nullable = frozenset({"description", "image_url", "weight"})
     category_id: UUID | None = None
     description: Description | None = None

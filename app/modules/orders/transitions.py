@@ -36,6 +36,8 @@ def allowed_transitions(status: Status, mode: Fulfillment) -> list[Status]:
     result = [next_status] if next_status is not None else []
     if status in CANCELLABLE:
         result.append(Status.REJECTED)
+    if status not in {Status.COMPLETED, Status.CANCELLED, Status.REJECTED}:
+        result.append(Status.CANCELLED)
     return result
 
 
@@ -59,5 +61,7 @@ def validate(
             raise AppError(409, code, "Статус заказа не допускает отмену")
     elif target not in allowed_transitions(status, mode):
         raise AppError(409, "INVALID_ORDER_STATUS_TRANSITION", "Недопустимый переход статуса")
+    elif target == Status.CANCELLED and (not comment or not comment.strip()):
+        raise AppError(422, "CANCELLATION_REASON_REQUIRED", "Укажите причину отмены")
     elif target == Status.REJECTED and (not comment or not comment.strip()):
         raise AppError(422, "REJECTION_REASON_REQUIRED", "Укажите причину отклонения")

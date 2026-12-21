@@ -26,7 +26,10 @@ export function MenuPage() {
     refetchInterval: 30_000, refetchIntervalInBackground: false, refetchOnWindowFocus: 'always',
     queryKey: ['restaurant', language], gcTime: 0, queryFn: ({ signal }) => read<Restaurant>('/restaurant', signal, language),
   })
+  const location = useLocation()
   const menu = useQuery({
+    refetchInterval: location.pathname === '/' ? 60_000 : false,
+    refetchOnWindowFocus: 'always', refetchIntervalInBackground: false,
     queryKey: ['menu', language], gcTime: 0, queryFn: ({ signal }) => read<Menu>('/menu', signal, language),
   })
   const cart = useCart(user, prompt)
@@ -49,7 +52,6 @@ export function MenuPage() {
   } : undefined
   const products = useMemo(() => new Map(menu.data
     ? sections(menu.data).flatMap(row => row.products.map(p => [p.id, p] as const)) : []), [menu.data])
-  const location = useLocation()
   const navigate = useNavigate()
   const [locked, lock] = useState(false)
   const [receipt, record] = useState<(Receipt & { owner: string })>()
@@ -74,6 +76,11 @@ export function MenuPage() {
     if (basket && !panel) return backButton(back)
   }, [basket, panel, back])
   useEffect(() => { open(undefined) }, [location.key, open])
+  useEffect(() => {
+    if (location.pathname === '/' && menu.data && panel && 'product' in panel && !products.has(panel.product)) {
+      close()
+    }
+  }, [location.pathname, menu.data, panel, products, close])
   return <LanguageContext.Provider value={preference}><CartContext.Provider value={cart}>
     <div className="store" hidden={basket || ordering || !!success || !!orders}>
       <main>

@@ -3,7 +3,7 @@ import { languageKey } from '@/features/content/model'
 import { tr, renderMessage } from '@/i18n'
 import { ApiError } from '@/api/http'
 import { discard, useDraft } from '@/hooks/useDraft'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -30,13 +30,46 @@ export function Options({ rows, exclude }: { rows: Category[]; exclude?: string 
     </option>)
 }
 
-function Preview({ url }: { url: string }) {
-  const [preview, show] = useState(url)
+function PhotoPicker({ url, file, select, remove }: {
+  url: string; file?: File; select: (value: File) => void; remove: () => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [preview, show] = useState('')
+  const [error, report] = useState<'errors.PHOTO_SIZE' | 'errors.PHOTO_INVALID'>()
   useEffect(() => {
-    const timer = window.setTimeout(() => show(url), 450)
-    return () => window.clearTimeout(timer)
-  }, [url])
-  return <Photo key={preview} url={preview === url ? preview : null} />
+    if (!file) { show(''); return }
+    const src = URL.createObjectURL(file)
+    show(src)
+    return () => URL.revokeObjectURL(src)
+  }, [file])
+  return <div className="photo-picker">
+    <div className="flex items-center gap-3">
+      {file && preview ? <img src={preview} className="catalog-photo" alt={tr('catalog.photo')}
+        onError={() => report('errors.PHOTO_INVALID')} /> : <Photo key={url} url={url || null} />}
+      <input hidden ref={input} type="file" accept="image/jpeg,image/png,image/webp"
+        aria-label={tr('catalog.photo')} onChange={event => {
+          const next = event.target.files?.[0]
+          event.target.value = ''
+          if (!next) return
+          if (next.size > 20 * 1024 ** 2) { report('errors.PHOTO_SIZE'); return }
+          if (!next.size || !['image/jpeg', 'image/png', 'image/webp'].includes(next.type)) {
+            report('errors.PHOTO_INVALID')
+            return
+          }
+          report(undefined)
+          select(next)
+        }} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" className="outline-btn" onClick={() => input.current?.click()}>
+          {tr(file || url ? 'photo.replace' : 'photo.choose')}
+        </Button>
+        {(file || url) && <button type="button" className="link"
+          onClick={() => { report(undefined); remove() }}>{tr('photo.remove')}</button>}
+      </div>
+    </div>
+    <p>{tr('photo.hint')}</p>
+    {error && <small role="alert">{tr(error)}</small>}
+  </div>
 }
 
 export function CatalogEditor({ editor, rows, close, saved }: {
@@ -50,11 +83,12 @@ export function CatalogEditor({ editor, rows, close, saved }: {
   const [draft, change] = useState<string[]>()
   const [linkBusy, pending] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [photo, setPhoto] = useState<File>()
   const { register, watch, handleSubmit, setValue, setError, formState: { errors, isDirty } } =
     useForm<Values>({ defaultValues: initial(editor), resolver: zodResolver(schema(product)) })
 
   const content = useContent(editor.item, watch('is_active'))
-  const dirty = isDirty || content.dirty || !!draft
+  const dirty = !!photo || isDirty || content.dirty || !!draft
   const saving = busy || linkBusy
   useDraft(dirty, saving)
 
@@ -70,12 +104,13 @@ export function CatalogEditor({ editor, rows, close, saved }: {
     }
     const { method, path, body } = request(editor, values)
     content.apply(body)
+    if (photo) body.image_url = null // Include the original photo in the edit conflict check.
     if (!Object.keys(body).length) { close(); return }
     if (!product && editor.item?.is_active && !values.is_active &&
       !window.confirm(tr('catalog.deactivateThisCategoryAllItsSubcategories'))) return
     setBusy(true)
     try {
-      await write(method, path, body, editor.item)
+      await write(method, path, body, editor.item, photo)
       await invalidate(client, !product)
       saved()
     } catch (error) {
@@ -114,12 +149,8 @@ export function CatalogEditor({ editor, rows, close, saved }: {
           <label>{tr('catalog.price')}<Input inputMode="numeric" {...register('price')} />{issue('price')}</label>
           <label>{tr('catalog.weightG')}<Input inputMode="numeric" {...register('weight')} />{issue('weight')}</label>
         </div>}
-        {product && <div className="flex items-center gap-3">
-          <Preview url={(watch('image_url') ?? '').trim()} />
-          <label className="flex-1 min-w-0">{tr('catalog.photoURL')}
-            <Input placeholder="https://" type="url" {...register('image_url')} />{issue('image_url')}
-          </label>
-        </div>}
+        {product && <PhotoPicker url={watch('image_url') ?? ''} file={photo} select={setPhoto}
+          remove={() => { setPhoto(undefined); setValue('image_url', '', { shouldDirty: true }) }} />}
         <label>{tr('catalog.displayOrder')}<Input inputMode="numeric" {...register('sort_order')} />{issue('sort_order')}</label>
         {toggle('is_active', product ? tr('catalog.activeDish') : tr('catalog.active'))}
         {product && toggle('is_available', tr('catalog.availableToOrder'))}

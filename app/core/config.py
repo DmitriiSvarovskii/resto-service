@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -14,6 +15,15 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
     )
+
+    media_root: Path = Path.home() / ".local" / "share" / "resto-service" / "media"
+
+    @field_validator("media_root")
+    @classmethod
+    def external_media(cls, value: Path) -> Path:
+        if not value.is_absolute() or value.resolve().is_relative_to(Path(__file__).resolve().parents[2]):
+            raise ValueError("MEDIA_ROOT must be an absolute directory outside the project")
+        return value.resolve()
 
     app_name: str = "Resto Service"
     app_env: str = "development"

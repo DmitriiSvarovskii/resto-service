@@ -3,8 +3,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.api.dependencies import Session, get_admin
+from app.api.dependencies import Config, Session, get_admin
 from app.core.errors import AppError
+from app.modules.admin import photos
 from app.modules.admin import repository as repo
 from app.modules.admin import schemas as dto
 from app.modules.admin import service
@@ -232,25 +233,44 @@ async def product(product_id: UUID, session: Session, current: Current) -> dto.P
     return result
 
 
+@router.post(
+    "/product-photos",
+    status_code=201,
+    openapi_extra={"requestBody": {"required": True, "content": {
+        "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+    }}},
+)
+async def upload_product_photo(
+    request: Request, session: Session, current: Current, actor: Admin
+) -> dto.PhotoUpload:
+    rid, actor_id = current.id, actor.id
+    # No database connection or restaurant lock during streaming and compression.
+    await session.rollback()
+    token = await photos.upload(request, rid, actor_id)
+    return dto.PhotoUpload(photo_token=token)
+
+
 @router.post("/products", status_code=201)
 async def create_product(
-    data: dto.ProductCreate, session: Session, current: Locked
+    data: dto.ProductCreate, session: Session, current: Locked, actor: Admin, config: Config
 ) -> dto.ProductView:
-    row = await service.product(session, current, data)
+    row, previous = await service.product(session, current, data)
     result = dto.ProductView.model_validate(row)
     await attach(session, current.id, Product, [result])
-    await session.commit()
+    await photos.commit_product(session, config.media_root, actor.id, row, previous, data.photo_token)
+    result.image_url = row.image_url
     return result
 
 
 @router.patch("/products/{product_id}")
 async def edit_product(
-    product_id: UUID, data: dto.ProductPatch, session: Session, current: Locked
+    product_id: UUID, data: dto.ProductPatch, session: Session, current: Locked, actor: Admin, config: Config
 ) -> dto.ProductView:
-    row = await service.product(session, current, data, product_id)
+    row, previous = await service.product(session, current, data, product_id)
     result = dto.ProductView.model_validate(row)
     await attach(session, current.id, Product, [result])
-    await session.commit()
+    await photos.commit_product(session, config.media_root, actor.id, row, previous, data.photo_token)
+    result.image_url = row.image_url
     return result
 
 

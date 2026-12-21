@@ -46,6 +46,7 @@ export function tree(rows: Category[], collapsed = new Set<string>(), exclude?: 
 }
 
 export function photoUrl(value: string) {
+  if (/^\/media\/products\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9]{32}\.webp$/.test(value)) return true
   if (!/^https?:\/\//i.test(value)) return false
   try { return new URL(value).href.length <= 2048 } catch { return false }
 }

@@ -2,13 +2,41 @@ import { Coverage } from '@/features/content/Translations'
 import { tr, num } from '@/i18n'
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, Pencil, Plus } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '@/api/http'
+import { patch } from '@/features/auth/session'
+import { exclusive } from '@/utils'
+import { Button, Switch } from '@/components/ui'
 import { State } from '@/components/State'
 import { useCatalog } from './Catalog'
-import { tree } from './model'
+import { tree, invalidate, type Category } from './model'
 
 export function Categories() {
-  const { categories, rows, names, edit, modal, notice } = useCatalog()
+  const { categories, rows, names, edit, modal, notice, notify } = useCatalog()
+  const client = useQueryClient()
+  const [pending, setPending] = useState<string>()
+  const [guard] = useState(exclusive)
+
+  function setActive(row: Category, active: boolean) {
+    return guard(async () => {
+      if (!active && !window.confirm(tr('catalog.deactivateThisCategoryAllItsSubcategories'))) return
+      setPending(row.id)
+      notify(undefined)
+      try {
+        const updated = await patch<Category>('/categories/' + row.id, { is_active: active }, row)
+        client.setQueryData<Category[]>(['categories'], current =>
+          current?.map(item => item.id === row.id ? updated : item))
+        notify({ text: 'catalog.categorySaved' })
+        await invalidate(client, true)
+      } catch (err) {
+        if (err instanceof ApiError && (err.uncertain || err.status === 409 || err.status === 404)) {
+          await invalidate(client, true)
+        }
+        notify({ error: true, text: err instanceof ApiError ? err.message : 'catalog.couldNotChangeAvailability' })
+      } finally { setPending(undefined) }
+    })
+  }
+
   const [collapsed, fold] = useState(new Set<string>())
   function toggle(id: string) {
     const next = new Set(collapsed)
@@ -37,9 +65,11 @@ export function Categories() {
           <div className="catalog-actions">
             <span>{tr('catalog.sortOrder')} {num(row.sort_order)}</span>
             <span className={'badge ' + (row.is_active ? 'success' : 'warning')}>{row.is_active ? tr('catalog.active') : tr('catalog.inactive')}</span>
+            <Switch aria-label={tr('catalog.categoryActivity', { name: row.name })} checked={row.is_active}
+              disabled={!!pending} aria-busy={pending === row.id} onCheckedChange={active => setActive(row, active)} />
             <button className="icon" title={tr('catalog.addSubcategory')} aria-label={tr('catalog.addSubcategoryLabel', { value: row.name })}
               onClick={() => edit({ kind: 'categories', parent: row.id })}><Plus /></button>
-            <button className="icon" title={tr('catalog.edit')} aria-label={tr('catalog.editLabel', { value: row.name })}
+            <button disabled={pending === row.id} className="icon" title={tr('catalog.edit')} aria-label={tr('catalog.editLabel', { value: row.name })}
               onClick={() => edit({ kind: 'categories', item: row })}><Pencil /></button>
           </div>
         </article>)}
