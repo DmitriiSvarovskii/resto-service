@@ -56,9 +56,7 @@ async def settings(db: AsyncSession, restaurant: Restaurant) -> RestaurantLangua
     total_count = select(func.sum(totals.c.n)).scalar_subquery()
     names = union_all(*filled).subquery()
     amounts = (
-        select(names.c.code, func.sum(names.c.n).label("filled"))
-        .group_by(names.c.code)
-        .subquery()
+        select(names.c.code, func.sum(names.c.n).label("filled")).group_by(names.c.code).subquery()
     )
     query = (
         select(Language, RestaurantLanguage.is_enabled, total_count, amounts.c.filled)

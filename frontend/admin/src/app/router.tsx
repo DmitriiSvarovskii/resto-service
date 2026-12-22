@@ -10,9 +10,9 @@ import { logout, LogoutPending, sync, useSession } from '@/features/auth/session
 import { State } from '@/components/State'
 import { Button, Modal } from '@/components/ui'
 import { useRestaurant } from '@/hooks/useRestaurant'
-import { Login } from '@/pages/Login'
 import { HeaderOrders } from '@/features/settings/Controls'
 
+const Login = lazy(() => import('@/pages/Login').then(m => ({ default: m.Login })))
 const Overview = lazy(() => import('@/pages/Overview').then(m => ({ default: m.Overview })))
 const Orders = lazy(() => import('@/features/orders/Orders').then(m => ({ default: m.Orders })))
 const Categories = lazy(() => import('@/features/catalog/Categories').then(m => ({ default: m.Categories })))
@@ -73,7 +73,7 @@ export function Router() {
   const location = useLocation()
   if (state instanceof LogoutPending) return <State error={state} retry={logout} />
   if (state === undefined || state instanceof Error) return <State error={state} retry={sync} />
-  if (!state) return location.pathname === '/login' ? <Login /> : <Navigate to="/login" replace />
+  if (!state) return location.pathname === '/login' ? <SectionBoundary><Login /></SectionBoundary> : <Navigate to="/login" replace />
   if (location.pathname === '/login') return <Navigate to="/" replace />
   const paused = !!state.paused
   return <>

@@ -1,7 +1,7 @@
 import { tr, type Key } from '@/i18n'
 import type { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/http'
-import type { Status } from './types'
+import type { Detail, OrderPage, Status } from './types'
 
 export const polling = {
   refetchInterval: 15000,
@@ -9,6 +9,8 @@ export const polling = {
   refetchOnWindowFocus: 'always',
   staleTime: 0,
 } as const
+
+export const terminal = (status: Status) => ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(status)
 
 export function listOptions(page: number, recent: boolean, status: string, method: string, number: string) {
   const params = {
@@ -54,9 +56,29 @@ export function failure(error: unknown) {
   return error instanceof Error ? error.message : 'orders.couldNotUpdateTheOrder'
 }
 
-export function refreshOrder(client: QueryClient, id: string) {
-  return Promise.all([['analytics'], ['orders'], ['order', id], ['history', id]].map(queryKey =>
-    client.invalidateQueries({ queryKey })))
+export async function refreshOrder(client: QueryClient, id: string, updated?: Detail) {
+  if (!updated) {
+    await Promise.all([['orders'], ['order', id], ['history', id], ['analytics']].map(queryKey =>
+      client.invalidateQueries({ queryKey })))
+    return
+  }
+  // Only filtered lists can gain or lose a row. Regular pages keep their order and totals.
+  const lists = client.getQueryCache().findAll({ queryKey: ['orders'] })
+  await Promise.all(lists.map(async query => {
+    const { queryKey } = query
+    const params = queryKey[1] as { status?: string; active_only?: boolean }
+    if (params.status || params.active_only) {
+      await client.invalidateQueries({ queryKey, exact: true })
+      return
+    }
+    const page = query.state.data as OrderPage | undefined
+    if (!page?.items.some(row => row.id === id)) return
+    void client.cancelQueries({ queryKey, exact: true })
+    client.setQueriesData<OrderPage>({ queryKey, exact: true }, current =>
+      current && { ...current, items: current.items.map(row =>
+        row.id === id ? { ...row, status: updated.status } : row) })
+  }))
+  await client.invalidateQueries({ queryKey: ['analytics'] })
 }
 
 export { exclusive } from '@/utils'

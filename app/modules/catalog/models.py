@@ -32,6 +32,7 @@ class CatalogEntry:
 
 
 class Category(CatalogEntry, Base):
+    __mapper_args__ = {"eager_defaults": True}  # Return updated_at with the UPDATE.
     __tablename__ = "categories"
     __table_args__ = (
         UniqueConstraint("restaurant_id", "id"),
@@ -47,6 +48,7 @@ class Category(CatalogEntry, Base):
 
 
 class Product(CatalogEntry, Base):
+    __mapper_args__ = {"eager_defaults": True}  # Return updated_at with the UPDATE.
     __tablename__ = "products"
     __table_args__ = (
         CheckConstraint("price <= 1000000", name="cap_products_price"),

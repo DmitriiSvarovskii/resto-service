@@ -152,9 +152,13 @@ class OrderView(OrderHeader):
     items: list[ItemSnapshot]
 
 
-class OrderSummary(OrderHeader):
+class OrderCounts(OrderHeader):
     total_items: int
     total_units: int
+
+
+class OrderSummary(OrderCounts):
+    product_names: list[str] = Field(default_factory=list, max_length=2)
 
 
 class OrderPage(BaseModel):

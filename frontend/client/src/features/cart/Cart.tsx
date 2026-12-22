@@ -42,7 +42,7 @@ function Row({ line, product, compact }: { line: Line; product?: Product; compac
   const cart = useBasket()
   const editable = !compact && (!product || product.modifier_groups.length || line.selected_modifiers.length || !line.is_available)
   const info = <>
-    {!compact && <span className="photo thumb"><ProductImage product={line} eager={false} /></span>}
+    {!compact && <span className="photo thumb"><ProductImage product={line} size={256} eager={false} /></span>}
     <span>
       {!compact && <strong>{line.product_name}</strong>}
       {!compact && product?.weight != null && <small>{tr('menu.weight', { weight: num(product.weight) })}</small>}
@@ -54,17 +54,16 @@ function Row({ line, product, compact }: { line: Line; product?: Product; compac
   </>
   return <li className={line.is_available ? 'position' : 'position invalid'}>
     <div className="row-head">
-      {editable ? <button disabled={!!cart.pending} onClick={() => cart.open({ product: line.product_id, edit: line })}>
+      {editable ? <button disabled={cart.busy?.(line)} onClick={() => cart.open({ product: line.product_id, edit: line })}>
         {info}
       </button> : <div>{info}</div>}
-      <IconButton label={tr('cart.remove', { name: line.product_name })} disabled={!!cart.pending}
-        onClick={() => cart.write({ remove: line.id })}><Trash2 size={18} /></IconButton>
+      <IconButton label={tr('cart.remove', { name: line.product_name })} onClick={() => cart.write({ remove: line })}><Trash2 size={18} /></IconButton>
     </div>
     {!line.is_available && <p className="warning">{tr('cart.excluded', { reason: line.issues.map(issue).join(' ') || tr('cart.invalid') })}</p>}
     {line.previous_unit_total !== null && <p className="warning">
       {tr('cart.price', { old: rupees(line.previous_unit_total), price: rupees(line.unit_total) })}
     </p>}
-    <div className="split"><LineStepper line={line} /><strong>{rupees(line.item_total)}</strong></div>
+    <div className="split"><LineStepper line={line} /><strong>{cart.busy?.(line) ? '…' : rupees(line.item_total)}</strong></div>
   </li>
 }
 
@@ -95,26 +94,26 @@ function Gap({ delivery }: { delivery?: Delivery }) {
 }
 
 export function CartBar({ go, delivery }: { go: () => void; delivery?: Delivery }) {
-  const { data } = useBasket()
+  const { data, pending } = useBasket()
   if (!data?.items.length) return null
   return <footer className="dock">
-    <Gap delivery={delivery} />
-    <Button onClick={go}><span>{tr('cart.count', { units: num(data.total_units) })}</span><span>{rupees(data.subtotal)}</span></Button>
+    {!pending && <Gap delivery={delivery} />}
+    <Button onClick={go}><span>{tr('cart.count', { units: num(data.total_units) })}</span><span>{pending ? '…' : rupees(data.subtotal)}</span></Button>
   </footer>
 }
 
-export function CartScreen({ back, products, delivery, modeKnown, reason, checkout, area, mode, user, place }: {
+export function CartScreen({ availabilityBlocked, back, products, delivery, modeKnown, reason, checkout, area, mode, user, place }: {
   area?: AreaChoice; mode: Mode; user?: Account; place?: Restaurant
-  reason: string; checkout: () => void
+  availabilityBlocked?: boolean; reason: string; checkout: () => void
   back: () => void; products: Map<string, Product>; delivery?: Delivery; modeKnown: boolean
 }) {
   const { data, open, pending, status, fetching } = useBasket()
   const cache = useQueryClient()
-  const preview = usePreview(user, mode, place, area, modeKnown && !pending && !status)
-  const quote = data && preview.data && !preview.error && consistent(data, preview.data, mode)
+  const preview = usePreview(user, mode, place, area, modeKnown && !availabilityBlocked && !pending && !fetching && !status)
+  const quote = !pending && data && preview.data && !preview.error && consistent(data, preview.data, mode)
     ? preview.data : undefined
   const missing = area && !area.selected
-  const problem = reason || (missing ? tr('area.choose') : preview.error ? explain(preview.error)
+  const problem = pending ? '' : reason || (missing ? tr('area.choose') : preview.error ? explain(preview.error)
     : quote?.issues.map(issue).join(' '))
   return <main className="basket pad">
     <header className="split">
@@ -129,11 +128,11 @@ export function CartScreen({ back, products, delivery, modeKnown, reason, checko
         {area && <AreaSelect choice={area} />}
         {problem && <p className="warning">{problem}</p>}
         {preview.isFetching && <p className="hint">{tr('checkout.calculating')}</p>}
-        {!missing && modeKnown && !preview.isFetching && !quote && !pending && <button onClick={() => {
+        {!missing && modeKnown && !availabilityBlocked && !fetching && !preview.isFetching && !quote && !pending && <button onClick={() => {
           void cache.invalidateQueries({ queryKey: ['restaurant'] })
           void preview.refetch()
         }}>{tr('checkout.reload', { reason: tr('checkout.check') })}</button>}
-        <div className="split">{tr('common.food')} <span>{rupees(data.subtotal)}</span></div>
+        <div className="split">{tr('common.food')} <span>{pending ? '…' : rupees(data.subtotal)}</span></div>
         {delivery && quote && <div className="split">{tr('common.delivery')} <span>{rupees(quote.delivery_fee)}</span></div>}
         {modeKnown && quote && <strong className="split">{tr('cart.estimate')}
           <span>{rupees(quote.total)}</span>

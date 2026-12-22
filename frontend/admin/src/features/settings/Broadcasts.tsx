@@ -39,9 +39,13 @@ export function Broadcasts() {
   const lock = useRef(false)
   const pending = useRef(new Map<string, string>())
   const query = useQuery({ queryKey: [path], queryFn: ({ signal }) => get<Overview>(path, signal),
-    refetchOnMount: 'always', refetchInterval: 15000 })
+    refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchIntervalInBackground: false,
+    refetchInterval: q => q.state.data?.items.some(item =>
+      ['pending', 'sending', 'retry'].includes(item.last?.state ?? '')) ? 15000 : 60000 })
   const history = useQuery({ queryKey: [path, 'history', page],
-    queryFn: ({ signal }) => get<Entry[]>(path + '/history', signal, { page }), refetchInterval: 15000 })
+    queryFn: ({ signal }) => get<Entry[]>(path + '/history', signal, { page }),
+    refetchOnWindowFocus: 'always', refetchIntervalInBackground: false,
+    refetchInterval: q => q.state.data?.some(row => ['pending', 'sending', 'retry'].includes(row.state)) ? 15000 : 60000 })
   useDraft(!!draft, busy)
   useEffect(() => {
     if (!file) { setUrl(''); return }

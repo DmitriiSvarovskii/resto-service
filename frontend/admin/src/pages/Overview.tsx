@@ -1,7 +1,7 @@
 import { tr, renderMessage, num } from '@/i18n'
 import { formatDay, percent } from '@/i18n/format'
 
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, RefreshCw } from 'lucide-react'
@@ -11,10 +11,11 @@ import { Badge, OrderDetails } from '@/features/orders/Details'
 import { methods, statuses, type Status } from '@/features/orders/types'
 import { useRestaurant } from '@/hooks/useRestaurant'
 import { rupees } from '@/utils'
-import { Chart } from '@/features/analytics/Chart'
 import { average, inRupees, interval, liveOptions, local, midnightDelay, periodKey, presets, validRange,
   type Live, type Period, type Range, type Recent } from '@/features/analytics/model'
 import '@/features/analytics/overview.css'
+
+const Chart = lazy(() => import('@/features/analytics/Chart').then(m => ({ default: m.Chart })))
 
 function Picker({ range, apply }: { range: Range; apply: (next: Range) => void }) {
   const [kind, pick] = useState(range.period)
@@ -43,7 +44,11 @@ function Picker({ range, apply }: { range: Range; apply: (next: Range) => void }
 export function HistoryPanels({ data }: { data: Period }) {
   const total = data.summary.created_count
   return <>
-    <div className="analytics-pair"><Chart data={data} /><Chart data={data} money /></div>
+    <Suspense fallback={<div className="analytics-pair" aria-busy="true">
+      {[0, 1].map(key => <div className="metric-chart" key={key}><div className="plot-body" /></div>)}
+    </div>}>
+      <div className="analytics-pair"><Chart data={data} /><Chart data={data} money /></div>
+    </Suspense>
     <div className="analytics-pair">
       <section className="panel stats-panel">
         <h2>{tr('analytics.orderStatuses')}</h2><p>{tr('analytics.currentStatusOfOrdersPlacedDuring')}</p>

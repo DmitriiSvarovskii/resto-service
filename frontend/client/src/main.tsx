@@ -6,7 +6,6 @@ import '@fontsource-variable/inter'
 import './styles/main.css'
 import './styles/cart.css'
 import './styles/checkout.css'
-import './styles/orders.css'
 import { initialize } from './features/auth/telegram'
 import { MenuPage } from './app/Menu'
 

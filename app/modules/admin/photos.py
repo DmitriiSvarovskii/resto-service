@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 import re
 import struct
 from io import BytesIO
@@ -18,13 +17,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.modules.admin.thumbnails import (
+    SIZES,
+    install,
+    make_public,
+    previews,
+    remove_family,
+    variant,
+)
 from app.modules.catalog.models import Product
 
 logger = logging.getLogger(__name__)
 MAX_BYTES = 20 * 1024**2
 
 
-def optimize(source: BinaryIO) -> bytes:
+def optimize(source: BinaryIO, versions: dict[int, bytes] | None = None) -> bytes:
     source.seek(0)
     try:
         with Image.open(source, formats=("JPEG", "PNG", "WEBP")) as image:
@@ -36,13 +43,20 @@ def optimize(source: BinaryIO) -> bytes:
             profile = image.info.get("icc_profile")
             ImageOps.exif_transpose(image, in_place=True)
             image.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
-            alpha = image.convert("RGBA").getchannel("A") if "A" in image.getbands() or "transparency" in image.info else None
+            alpha = (
+                image.convert("RGBA").getchannel("A")
+                if "A" in image.getbands() or "transparency" in image.info
+                else None
+            )
             result = image.convert("RGB")
             if profile:
                 try:
                     color_source = image if image.mode in {"RGB", "CMYK", "L"} else result
                     result = ImageCms.profileToProfile(
-                        color_source, BytesIO(profile), ImageCms.createProfile("sRGB"), outputMode="RGB",
+                        color_source,
+                        BytesIO(profile),
+                        ImageCms.createProfile("sRGB"),
+                        outputMode="RGB",
                     )
                 except (ImageCms.PyCMSError, OSError, ValueError):
                     pass
@@ -51,9 +65,21 @@ def optimize(source: BinaryIO) -> bytes:
             result.info.clear()
             output = BytesIO()
             result.save(output, "WEBP", quality=82, method=6)
-            return output.getvalue()
-    except (Image.DecompressionBombError, OSError, SyntaxError, EOFError, ValueError,
-            RuntimeError, TypeError, OverflowError, struct.error) as exc:
+            content = output.getvalue()
+            if versions is not None:
+                versions.update(previews(result, content, SIZES))
+            return content
+    except (
+        Image.DecompressionBombError,
+        OSError,
+        SyntaxError,
+        EOFError,
+        ValueError,
+        RuntimeError,
+        TypeError,
+        OverflowError,
+        struct.error,
+    ) as exc:
         raise AppError(422, "PHOTO_INVALID", "Некорректная фотография") from exc
 
 
@@ -69,7 +95,8 @@ def pending(root: Path, rid: UUID, actor: UUID, token: UUID) -> Path:
 
 
 def stage(root: Path, rid: UUID, actor: UUID, source: BinaryIO) -> UUID:
-    content = optimize(source)
+    versions: dict[int, bytes] = {}
+    content = optimize(source, versions)
     token = uuid4()
     target = pending(root, rid, actor, token)
     private = root / ".pending"
@@ -81,7 +108,13 @@ def stage(root: Path, rid: UUID, actor: UUID, source: BinaryIO) -> UUID:
         try:
             file.write(content)
             file.close()
+            for size, data in versions.items():
+                install(variant(target, size), data, private=True)
             temporary.replace(target)
+        except OSError:
+            for size in versions:
+                variant(target, size).unlink(missing_ok=True)
+            raise
         finally:
             temporary.unlink(missing_ok=True)
     return token
@@ -113,8 +146,14 @@ async def upload(request: Request, rid: UUID, actor: UUID) -> UUID:
             raise AppError(503, "PHOTO_STORAGE", "Ошибка хранилища фотографий") from exc
 
 
-def publish(root: Path, rid: UUID, actor: UUID, product: UUID, token: UUID,
-            folder: Literal["products", "broadcasts"] = "products") -> str:
+def publish(
+    root: Path,
+    rid: UUID,
+    actor: UUID,
+    product: UUID,
+    token: UUID,
+    folder: Literal["products", "broadcasts"] = "products",
+) -> str:
     source = pending(root, rid, actor, token)
     relative = f"{folder}/{rid}/{product}/{uuid4().hex}.webp"
     target = checked(root, relative)
@@ -125,12 +164,22 @@ def publish(root: Path, rid: UUID, actor: UUID, product: UUID, token: UUID,
         directory.mkdir(mode=0o750, exist_ok=True)
         directory.chmod(0o2750)
 
-    # Rename preserves the inode's original group from the private staging tree.
-    gid = target.parent.stat().st_gid
-    if source.stat().st_gid != gid:
-        os.chown(source, -1, gid)
-    source.chmod(0o640)
+    # Claim the single-use token before moving its optional siblings.
+    make_public(source, target.parent)
     source.replace(target)
+    try:
+        for size in SIZES:
+            staged = variant(source, size)
+            if not staged.exists():  # Token issued before the upgrade.
+                continue
+            if folder != "products":
+                staged.unlink()
+                continue
+            make_public(staged, target.parent)
+            staged.replace(variant(target, size))
+    except OSError:
+        remove_family(target)
+        raise
     # The old image remains live until the SQL commit succeeds.
     return "/media/" + relative
 
@@ -139,18 +188,29 @@ async def remove_unused(
     session: AsyncSession, root: Path, rid: UUID, product: UUID, url: str | None
 ) -> None:
     prefix = f"/media/products/{rid}/{product}/"
-    if not url or not url.startswith(prefix) or not re.fullmatch(r"[a-f0-9]{32}\.webp", url[len(prefix):]):
+    if (
+        not url
+        or not url.startswith(prefix)
+        or not re.fullmatch(r"[a-f0-9]{32}\.webp", url[len(prefix) :])
+    ):
         return
     try:
-        if await session.scalar(select(Product.id).where(Product.image_url == url).limit(1)) is None:
+        if (
+            await session.scalar(select(Product.id).where(Product.image_url == url).limit(1))
+            is None
+        ):
             path = checked(root, url.removeprefix("/media/"))
-            await to_thread.run_sync(path.unlink, True)
+            await to_thread.run_sync(remove_family, path)
     except Exception:
         logger.warning("Could not clean up a photo for product %s", product)
 
 
 async def commit_product(
-    session: AsyncSession, root: Path, actor: UUID, row: Product, previous: str | None,
+    session: AsyncSession,
+    root: Path,
+    actor: UUID,
+    row: Product,
+    previous: str | None,
     token: UUID | None,
 ) -> None:
     rid, product = row.restaurant_id, row.id

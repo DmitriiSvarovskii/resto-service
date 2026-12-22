@@ -56,7 +56,6 @@ export function Assignments({ id, draft, change, busy, pending }: {
         verify()
         client.setQueriesData({ queryKey: ['assignments', id], exact: true }, result)
         change(undefined)
-        await refresh(client, id)
         notify({ text: 'modifiers.assignmentsSavedSeparatelyFromDishDetails' })
       } catch (error) {
         if (error instanceof ApiError && error.uncertain) void refresh(client, id)

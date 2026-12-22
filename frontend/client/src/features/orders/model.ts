@@ -23,8 +23,8 @@ interface Header {
   fulfillment_type: Mode
   total: string
 }
-export interface Summary extends Header { total_items: number; total_units: number }
-export interface Page { items: Summary[]; page: number; total_pages: number }
+export interface Summary extends Header { total_items: number; total_units: number; product_names?: string[] }
+export interface Page { items: Summary[]; total?: number; page: number; total_pages: number }
 export interface Item {
   id: string
   product_name: string
@@ -87,9 +87,9 @@ export function group(pages: Page[]) {
   return { active, past }
 }
 
-export function names(items: Item[]) {
-  const count = items.length - 2
-  const first = items.slice(0, 2).map(item => item.product_name).join(', ')
+export function names(items: Item[] | string[], total = items.length) {
+  const count = total - 2
+  const first = items.slice(0, 2).map(item => typeof item === 'string' ? item : item.product_name).join(', ')
   return count > 0 ? tr('orders.more', { items: first, count, units: num(count) }) : first
 }
 

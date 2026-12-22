@@ -21,18 +21,20 @@ export interface Product extends Entry {
 }
 export type Editor = { kind: 'categories'; item?: Category; parent?: string }
   | { kind: 'products'; item?: Product }
-export interface ProductPage { items: Product[]; total: number; total_pages: number }
+export type SavedProduct = Product & { updated_at: string }
+export type SavedCategory = Category & { updated_at: string }
+export interface ProductPage { items: SavedProduct[]; total: number; total_pages: number }
 
 // Keep the API's sibling order. Skip an entire subtree for parent selection.
-export function tree(rows: Category[], collapsed = new Set<string>(), exclude?: string) {
-  const children = new Map<string | null, Category[]>()
+export function tree<T extends Category>(rows: T[], collapsed = new Set<string>(), exclude?: string) {
+  const children = new Map<string | null, T[]>()
   for (const row of rows) {
     const siblings = children.get(row.parent_id) ?? []
     siblings.push(row)
     children.set(row.parent_id, siblings)
   }
   const stack = (children.get(null) ?? []).map(row => ({ row, depth: 0 })).reverse()
-  const result: { row: Category; depth: number; branch: boolean }[] = []
+  const result: { row: T; depth: number; branch: boolean }[] = []
   while (stack.length) {
     const { row, depth } = stack.pop()!
     if (row.id === exclude) continue
@@ -115,7 +117,14 @@ export function availability(id: string, available: boolean) {
 }
 
 export async function invalidate(client: QueryClient, categories: boolean) {
-  const keys = categories ? ['categories', 'products'] : ['products']
-  keys.push('analytics')
-  await Promise.all(keys.map(key => client.invalidateQueries({ queryKey: [key] })))
+  if (categories) {
+    // Products carry category IDs only. Reparenting can affect branch-filtered pages.
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ['categories'] }),
+      client.invalidateQueries({ queryKey: ['products', 'list'], predicate: query =>
+        !!(query.queryKey[2] as { category_id?: string } | undefined)?.category_id }),
+    ])
+    return
+  }
+  await Promise.all(['products', 'analytics'].map(key => client.invalidateQueries({ queryKey: [key] })))
 }

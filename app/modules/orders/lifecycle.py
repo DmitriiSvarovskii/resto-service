@@ -45,9 +45,15 @@ async def change_status(
 
 
 async def apply_transition(
-    session: AsyncSession, order: Order, target: Status, *, admin: bool,
-    actor_id: UUID | None, comment: str | None,
-    telegram_id: int | None = None, telegram_name: str | None = None,
+    session: AsyncSession,
+    order: Order,
+    target: Status,
+    *,
+    admin: bool,
+    actor_id: UUID | None,
+    comment: str | None,
+    telegram_id: int | None = None,
+    telegram_name: str | None = None,
 ) -> None:
     """Caller must authorize the actor and lock the scoped order before applying a change."""
     reason = (comment or "").strip() or None

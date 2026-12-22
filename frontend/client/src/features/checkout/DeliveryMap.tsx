@@ -45,7 +45,9 @@ export function DeliveryMap({ place, initial, close, save }: Props) {
     let observer: ResizeObserver | undefined
     const container = node.current!
     async function init() {
-      const [L] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')])
+      const [L] = await Promise.all([
+        import('leaflet'), import('leaflet/dist/leaflet.css'), import('../../styles/delivery-map.css'),
+      ])
       if (disposed) return
       const view = L.map(container, { maxBounds: [[-85.05, -180], [85.05, 180]], minZoom: 2 })
       map.current = view

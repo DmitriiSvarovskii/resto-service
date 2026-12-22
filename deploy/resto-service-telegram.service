@@ -2,6 +2,8 @@
 Description=Resto Service Telegram order worker
 Wants=network-online.target
 After=network-online.target postgresql.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -10,7 +12,8 @@ WorkingDirectory=/opt/resto-service
 Environment=APP_ENV=production
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/opt/resto-service/.venv/bin/python -m app.telegram.worker
-Restart=on-failure
+Restart=always
+RestartPreventExitStatus=78
 RestartSec=8
 TimeoutStopSec=45
 UMask=0077

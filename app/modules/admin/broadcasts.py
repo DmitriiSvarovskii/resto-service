@@ -16,7 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.core.validation import SafeText
 from app.modules.admin import notifications, photos
-from app.modules.admin.broadcast_models import Broadcast, BroadcastDelivery as Job
+from app.modules.admin.broadcast_models import Broadcast
+from app.modules.admin.broadcast_models import BroadcastDelivery as Job
 from app.modules.orders.transitions import now_utc
 from app.modules.restaurants.models import NotificationSettings, Restaurant
 
@@ -43,7 +44,11 @@ class Draft(BaseModel):
 
     @model_validator(mode="after")
     def validate_fields(self) -> Self:
-        if not self.name.strip() or not self.body.strip() or (self.remove_photo and self.photo_token):
+        if (
+            not self.name.strip()
+            or not self.body.strip()
+            or (self.remove_photo and self.photo_token)
+        ):
             raise ValueError("Invalid broadcast")
         if any(len(set(values)) != len(values) for values in (self.groups, self.weekdays)):
             raise ValueError("Duplicate selection")
@@ -51,8 +56,11 @@ class Draft(BaseModel):
 
 
 def guests(settings: NotificationSettings) -> dict[str, str]:
-    return {str(g["chat_id"]): str(g["name"]) for g in settings.groups
-            if g["active"] and g["kind"] == "guest"}
+    return {
+        str(g["chat_id"]): str(g["name"])
+        for g in settings.groups
+        if g["active"] and g["kind"] == "guest"
+    }
 
 
 async def find(db: AsyncSession, rid: UUID, uid: UUID, revision: int | None = None) -> Broadcast:
@@ -66,7 +74,9 @@ async def find(db: AsyncSession, rid: UUID, uid: UUID, revision: int | None = No
 
 
 def image_path(root: Path, row: Broadcast) -> Path:
-    if not row.photo or not row.photo.startswith(f"/media/broadcasts/{row.restaurant_id}/{row.id}/"):
+    if not row.photo or not row.photo.startswith(
+        f"/media/broadcasts/{row.restaurant_id}/{row.id}/"
+    ):
         raise AppError(404, "BROADCAST_MISSING", "Фотография не найдена")
     return photos.checked(root, row.photo.removeprefix("/media/"))
 
@@ -93,7 +103,9 @@ async def cleanup(db: AsyncSession, path: Path | None, url: str | None) -> None:
         logging.getLogger(__name__).warning("Broadcast image cleanup deferred")
 
 
-async def save(db: AsyncSession, rid: UUID, uid: UUID, actor: UUID, root: Path, data: Draft) -> None:
+async def save(
+    db: AsyncSession, rid: UUID, uid: UUID, actor: UUID, root: Path, data: Draft
+) -> None:
     if data.revision:
         row = await find(db, rid, uid, data.revision)
     else:
@@ -137,17 +149,40 @@ async def remove(db: AsyncSession, rid: UUID, uid: UUID, revision: int, root: Pa
     await cleanup(db, path, old)
 
 
-async def enqueue(db: AsyncSession, row: Broadcast, run: str, allowed: dict[str, str],
-                  now: datetime) -> None:
+async def enqueue(
+    db: AsyncSession, row: Broadcast, run: str, allowed: dict[str, str], now: datetime
+) -> None:
     # The campaign row lock serializes the entire run, including recipients added later.
     if await db.scalar(select(Job.id).where(Job.broadcast_id == row.id, Job.run == run).limit(1)):
         return
-    db.add_all([
-        Job(id=uuid4(), restaurant_id=row.restaurant_id, broadcast_id=row.id, revision=row.revision,
-            name=row.name, run=run, chat_id=int(chat), recipient=allowed[chat], created_at=now,
-            updated_at=now, due=now, attempts=0, state="pending")
-        for chat in row.groups if chat in allowed
-    ])
+    add_deliveries(db, row, run, allowed, now)
+
+
+def add_deliveries(
+    db: AsyncSession, row: Broadcast, run: str, allowed: dict[str, str], now: datetime
+) -> None:
+    """Caller holds the campaign lock and has checked the run key."""
+    db.add_all(
+        [
+            Job(
+                id=uuid4(),
+                restaurant_id=row.restaurant_id,
+                broadcast_id=row.id,
+                revision=row.revision,
+                name=row.name,
+                run=run,
+                chat_id=int(chat),
+                recipient=allowed[chat],
+                created_at=now,
+                updated_at=now,
+                due=now,
+                attempts=0,
+                state="pending",
+            )
+            for chat in row.groups
+            if chat in allowed
+        ]
+    )
 
 
 async def manual(db: AsyncSession, rid: UUID, uid: UUID, data: Manual) -> None:
@@ -165,13 +200,17 @@ async def manual(db: AsyncSession, rid: UUID, uid: UUID, data: Manual) -> None:
 def next_time(row: Broadcast, local: datetime, scheduled: bool) -> datetime | None:
     hour, minute = map(int, row.send_time.split(":"))
     for days in range(15):
-        candidate = (local + timedelta(days=days)).replace(hour=hour, minute=minute,
-                                                           second=0, microsecond=0)
+        candidate = (local + timedelta(days=days)).replace(
+            hour=hour, minute=minute, second=0, microsecond=0
+        )
         if candidate.weekday() not in row.weekdays or (not days and scheduled):
             continue
         for fold in (0, 1):
             utc = candidate.replace(fold=fold).astimezone(UTC)
-            if utc + timedelta(minutes=1) > local.astimezone(UTC) and utc.astimezone(local.tzinfo) == candidate:
+            if (
+                utc + timedelta(minutes=1) > local.astimezone(UTC)
+                and utc.astimezone(local.tzinfo) == candidate
+            ):
                 return utc
     return None
 
@@ -182,17 +221,36 @@ async def overview(db: AsyncSession, restaurant: Restaurant) -> dict[str, object
     settings = await notifications.load(db, rid)
     allowed = guests(settings)
     enabled = settings.enabled and bool(settings.token_ciphertext)
-    rows = await db.scalars(select(Broadcast).where(Broadcast.restaurant_id == rid)
-                            .order_by(Broadcast.name, Broadcast.id))
-    today = set(await db.scalars(select(Job.broadcast_id).where(
-        Job.restaurant_id == rid, Job.run == local.date().isoformat())))
-    ranked = select(Job.broadcast_id, Job.state, Job.updated_at, func.dense_rank().over(
-        partition_by=Job.broadcast_id, order_by=Job.created_at.desc()
-    ).label("rank")).where(Job.restaurant_id == rid).subquery()
+    rows = await db.scalars(
+        select(Broadcast)
+        .where(Broadcast.restaurant_id == rid)
+        .order_by(Broadcast.name, Broadcast.id)
+    )
+    today = set(
+        await db.scalars(
+            select(Job.broadcast_id).where(
+                Job.restaurant_id == rid, Job.run == local.date().isoformat()
+            )
+        )
+    )
+    ranked = (
+        select(
+            Job.broadcast_id,
+            Job.state,
+            Job.updated_at,
+            func.dense_rank()
+            .over(partition_by=Job.broadcast_id, order_by=Job.created_at.desc())
+            .label("rank"),
+        )
+        .where(Job.restaurant_id == rid)
+        .subquery()
+    )
     last: dict[UUID, dict[str, datetime | str]] = {}
-    for uid, state, when in await db.execute(select(
-        ranked.c.broadcast_id, ranked.c.state, func.max(ranked.c.updated_at)
-    ).where(ranked.c.rank == 1).group_by(ranked.c.broadcast_id, ranked.c.state)):
+    for uid, state, when in await db.execute(
+        select(ranked.c.broadcast_id, ranked.c.state, func.max(ranked.c.updated_at))
+        .where(ranked.c.rank == 1)
+        .group_by(ranked.c.broadcast_id, ranked.c.state)
+    ):
         info = last.setdefault(uid, {"at": when, "state": state})
         if info["state"] != state:
             info["state"] = "partial"
@@ -200,21 +258,49 @@ async def overview(db: AsyncSession, restaurant: Restaurant) -> dict[str, object
         if isinstance(previous, datetime) and when > previous:
             info["at"] = when
     return {
-        "timezone": restaurant.timezone, "enabled": enabled, "groups": allowed,
+        "timezone": restaurant.timezone,
+        "enabled": enabled,
+        "groups": allowed,
         "items": [
-            {"id": row.id, "name": row.name, "body": row.body, "revision": row.revision,
-             "photo": bool(row.photo), "active": row.active, "groups": row.groups,
-             "send_time": row.send_time, "weekdays": row.weekdays, "last": last.get(row.id),
-             "next": next_time(row, local, row.id in today)
-             if enabled and row.active and allowed.keys() & set(row.groups) else None}
+            {
+                "id": row.id,
+                "name": row.name,
+                "body": row.body,
+                "revision": row.revision,
+                "photo": bool(row.photo),
+                "active": row.active,
+                "groups": row.groups,
+                "send_time": row.send_time,
+                "weekdays": row.weekdays,
+                "last": last.get(row.id),
+                "next": next_time(row, local, row.id in today)
+                if enabled and row.active and allowed.keys() & set(row.groups)
+                else None,
+            }
             for row in rows
         ],
     }
 
 
 async def history(db: AsyncSession, rid: UUID, page: int) -> list[dict[str, object]]:
-    rows = await db.scalars(select(Job).where(Job.restaurant_id == rid)
-                            .order_by(Job.created_at.desc(), Job.id).offset(page * 25).limit(25))
-    return [{"id": j.id, "name": j.name, "recipient": j.recipient, "chat": str(j.chat_id),
-             "manual": j.run.startswith("m:"), "at": j.updated_at, "state": j.state,
-             "failure": j.failure, "attempts": j.attempts} for j in rows]
+    rows = await db.scalars(
+        select(Job)
+        .where(Job.restaurant_id == rid)
+        .order_by(Job.created_at.desc(), Job.id)
+        .offset(page * 25)
+        .limit(25)
+    )
+    return [
+        {
+            "id": j.id,
+            "name": j.name,
+            "recipient": j.recipient,
+            "chat": str(j.chat_id),
+            "manual": j.run.startswith("m:"),
+            "at": j.updated_at,
+            "state": j.state,
+            "failure": j.failure,
+            "attempts": j.attempts,
+        }
+        for j in rows
+    ]

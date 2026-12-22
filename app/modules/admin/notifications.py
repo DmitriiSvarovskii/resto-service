@@ -94,28 +94,33 @@ def checked(token: SecretStr) -> str:
     return value
 
 
-async def load(session: AsyncSession, restaurant_id: UUID,
-               revision: int | None = None) -> NotificationSettings:
+async def load(
+    session: AsyncSession, restaurant_id: UUID, revision: int | None = None
+) -> NotificationSettings:
     row = await session.scalar(
-        select(NotificationSettings).options(undefer(NotificationSettings.token_ciphertext))
+        select(NotificationSettings)
+        .options(undefer(NotificationSettings.token_ciphertext))
         .where(NotificationSettings.restaurant_id == restaurant_id)
     )
     if row is None:
-        row = NotificationSettings(restaurant_id=restaurant_id, revision=0, enabled=False,
-                                   administrators=[], groups=[])
+        row = NotificationSettings(
+            restaurant_id=restaurant_id, revision=0, enabled=False, administrators=[], groups=[]
+        )
     if revision is not None and revision != row.revision:
         raise AppError(409, "EDIT_CONFLICT", "Настройки изменены")
     return row
 
 
 def view(row: NotificationSettings) -> View:
-    return View.model_validate({
-        "revision": row.revision,
-        "enabled": row.enabled,
-        "token_configured": bool(row.token_ciphertext),
-        "administrators": row.administrators,
-        "groups": row.groups,
-    })
+    return View.model_validate(
+        {
+            "revision": row.revision,
+            "enabled": row.enabled,
+            "token_configured": bool(row.token_ciphertext),
+            "administrators": row.administrators,
+            "groups": row.groups,
+        }
+    )
 
 
 async def save(session: AsyncSession, restaurant_id: UUID, data: Update, config: Settings) -> View:
@@ -143,8 +148,14 @@ class TelegramFilter(logging.Filter):
         return not _private.get()
 
 
-for _logger in ("httpx", "httpcore.connection", "httpcore.http11", "httpcore.http2",
-                "httpcore.proxy", "httpcore.socks"):
+for _logger in (
+    "httpx",
+    "httpcore.connection",
+    "httpcore.http11",
+    "httpcore.http2",
+    "httpcore.proxy",
+    "httpcore.socks",
+):
     logging.getLogger(_logger).addFilter(TelegramFilter())
 
 
@@ -157,22 +168,29 @@ def stored_token(row: NotificationSettings, config: Settings) -> str:
         raise AppError(409, "BOT_KEY", "Не удалось прочитать токен") from None
 
 
-async def diagnostic(session: AsyncSession, restaurant_id: UUID, data: Probe | TestMessage,
-                     config: Settings) -> None:
+async def diagnostic(
+    session: AsyncSession, restaurant_id: UUID, data: Probe | TestMessage, config: Settings
+) -> None:
     row = await load(session, restaurant_id, data.revision)
     payload: dict[str, str | int] = {}
     method = "getMe"
     if isinstance(data, TestMessage):
         targets = view(row)
-        allowed = {a.telegram_id for a in targets.administrators if a.active and a.personal_notifications}
+        allowed = {
+            a.telegram_id for a in targets.administrators if a.active and a.personal_notifications
+        }
         allowed.update(g.chat_id for g in targets.groups if g.active)
         if data.chat_id not in allowed:
             raise AppError(422, "BOT_TARGET", "Получатель недоступен")
         method = "sendMessage"
         payload = {
             "chat_id": int(data.chat_id),
-            "text": "Resto Service · " + ("Отправка уведомлений работает" if data.language == "ru"
-                                         else "Test notification delivered"),
+            "text": "Resto Service · "
+            + (
+                "Отправка уведомлений работает"
+                if data.language == "ru"
+                else "Test notification delivered"
+            ),
         }
     if isinstance(data, Probe) and data.token is not None:
         token = checked(data.token)
@@ -182,10 +200,15 @@ async def diagnostic(session: AsyncSession, restaurant_id: UUID, data: Probe | T
     await session.commit()
     scope = _private.set(True)
     try:
-        async with asyncio.timeout(12), httpx.AsyncClient(
-            timeout=httpx.Timeout(8.0, connect=3.0), trust_env=False, follow_redirects=False
-        ) as client:
-            response = await client.post(f"https://api.telegram.org/bot{token}/{method}", json=payload)
+        async with (
+            asyncio.timeout(12),
+            httpx.AsyncClient(
+                timeout=httpx.Timeout(8.0, connect=3.0), trust_env=False, follow_redirects=False
+            ) as client,
+        ):
+            response = await client.post(
+                f"https://api.telegram.org/bot{token}/{method}", json=payload
+            )
             body = response.json()
     except (httpx.HTTPError, TimeoutError, ValueError):
         raise AppError(422, "BOT_NETWORK", "Не удалось подтвердить ответ Telegram") from None

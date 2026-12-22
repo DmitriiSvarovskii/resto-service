@@ -48,12 +48,14 @@ export function session(source: () => string | undefined | Promise<string>) {
     }).finally(() => { pending = undefined })
   }
   async function authorized<T>(method: 'get' | 'post' | 'patch' | 'delete', url: string,
-    data?: object, signal?: AbortSignal, key?: string, language = currentLanguage()): Promise<T> {
+    data?: object, signal?: AbortSignal, key?: string, language = currentLanguage(),
+    cartVersion?: number): Promise<T> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const current = token ?? await authorize()
       const version = generation
       try {
         return (await http.request<T>({ method, url, data, signal,
+          params: cartVersion === undefined ? undefined : { expected_version: cartVersion },
           headers: { Authorization: 'Bearer ' + current, 'Idempotency-Key': key, 'Accept-Language': language },
         })).data
       } catch (error) {

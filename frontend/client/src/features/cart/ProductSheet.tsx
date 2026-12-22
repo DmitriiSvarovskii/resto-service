@@ -1,5 +1,5 @@
 import { currentLanguage, tr, num } from '../../i18n'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { read, RequestError } from '../../api/client'
 import { BottomSheet, Button, Notice } from '../../components/ui'
@@ -43,11 +43,11 @@ export function ProductSheet({ id, edit, close }: Props & { id: string }) {
   const language = currentLanguage()
   const [picked, update] = useState<string[]>()
   const [quantity, set] = useState(edit?.quantity ?? 1)
-  const [saving, wait] = useState(false)
+  const submitted = useRef(false)
   const cart = useBasket()
   const result = useQuery({
     queryKey: ['product', id, language], queryFn: ({ signal }) => read<Product>('/products/' + id, signal, language),
-    staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    staleTime: 0, gcTime: 0, refetchOnWindowFocus: true, refetchOnReconnect: true,
   })
   const missing = result.error instanceof RequestError && result.error.status === 404
   if (!result.data || result.error) return <BottomSheet title={tr('dish.title')} close={close}>
@@ -61,19 +61,29 @@ export function ProductSheet({ id, edit, close }: Props & { id: string }) {
   const ids = picked ?? original.filter(id => available.includes(id))
   const { valid, total } = preview(product, ids, quantity)
   const impossible = !offer(product)
-  const stale = edit && cart.data && !cart.data.items.some(row => row.id === edit.id && row.quantity === edit.quantity)
-  async function submit() {
-    wait(true)
-    const success = await cart.write(edit ? { edit: edit.id, quantity, ids } : { add: product.id, quantity, ids })
-    wait(false)
-    if (success) close()
+  const saving = !!edit && cart.busy?.(edit)
+  const stale = !saving && edit && cart.data && !cart.data.items.some(row =>
+    row.id === edit.id && row.quantity === edit.quantity && row.selected_modifiers.length === original.length &&
+    row.selected_modifiers.every(modifier => original.includes(modifier.id)))
+  function submit() {
+    if (submitted.current) return
+    submitted.current = true
+    if (!edit) {
+      void cart.write({ product, add: product.id, quantity, ids })
+      close()
+      return
+    }
+    void cart.write({ edit: edit.id, quantity, ids }).then(success => {
+      submitted.current = false
+      if (success) close()
+    })
   }
   return <BottomSheet detail title={product.name} close={close} footer={<div className="purchase">
     <Feedback required />
     <div className="split"><span>{product.name}</span><strong>{rupees(total)}</strong></div>
     <div className="split">
       <Stepper value={quantity} fixed change={delta => set(n => Math.max(1, Math.min(1000, n + delta)))} />
-      <Button disabled={!valid || !!cart.pending || !!cart.status || stale || saving} onClick={submit}>
+      <Button disabled={result.isFetching || !valid || !!cart.status || stale || saving} onClick={submit}>
         {saving ? tr('common.saving') : edit ? tr('common.save') : tr('dish.add')}
       </Button>
     </div>

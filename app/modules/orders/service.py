@@ -21,9 +21,9 @@ from app.modules.orders.models import (
 from app.modules.orders.pricing import calculate, confirm, fingerprint
 from app.modules.orders.schemas import Delivery, DineIn, OrderView, Preview
 from app.modules.restaurants.areas import available
+from app.modules.restaurants.hours import status as hours_status
 from app.modules.restaurants.models import RestaurantSettings
 from app.modules.restaurants.schemas import AreaView
-from app.modules.restaurants.hours import status as hours_status
 from app.modules.users.models import User
 from app.modules.users.service import active
 
@@ -123,7 +123,9 @@ async def checkout(
     user = active(await session.scalar(profile))
     state = await cart_service.view(session, restaurant, cart)
     area = await resolve_area(
-        session, restaurant.settings, data.fulfillment_type,
+        session,
+        restaurant.settings,
+        data.fulfillment_type,
         data.delivery_area_id if isinstance(data, Delivery) else None,
     )
     quote = calculate(state, restaurant.settings, data.fulfillment_type, area)

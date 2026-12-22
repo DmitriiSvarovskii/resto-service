@@ -30,7 +30,9 @@ class Response:
     prompt: tuple[UUID, int, int, int, Status, Status] | None = None
 
 
-async def handle(session: AsyncSession, bot: Bot, update: Update, ciphertext: bytes) -> Response | None:
+async def handle(
+    session: AsyncSession, bot: Bot, update: Update, ciphertext: bytes
+) -> Response | None:
     callback = update.callback_query
     message = callback.message if callback else update.message
     if not isinstance(message, Message):
@@ -41,7 +43,11 @@ async def handle(session: AsyncSession, bot: Bot, update: Update, ciphertext: by
     chat = message.chat.id
     reply = message.reply_to_message
     start = not callback and (message.text or "").split(maxsplit=1)[:1] == ["/start"]
-    if not callback and not start and not (reply and reply.from_user and reply.from_user.id == bot.id):
+    if (
+        not callback
+        and not start
+        and not (reply and reply.from_user and reply.from_user.id == bot.id)
+    ):
         return None
     restaurant = await lock_restaurant(session)
     settings = await load(session, restaurant.id)
@@ -49,16 +55,23 @@ async def handle(session: AsyncSession, bot: Bot, update: Update, ciphertext: by
         return None
     ru = restaurant.default_language_code == "ru"
     denied = Response("Нет доступа" if ru else "Access denied")
-    stale = Response("Заказ изменился. Откройте его заново." if ru else "Order changed. Open it again.")
-    admin = next((a for a in settings.administrators
-                  if a["active"] and a["telegram_id"] == str(actor.id)), None)
+    stale = Response(
+        "Заказ изменился. Откройте его заново." if ru else "Order changed. Open it again."
+    )
+    admin = next(
+        (a for a in settings.administrators if a["active"] and a["telegram_id"] == str(actor.id)),
+        None,
+    )
     if start:
         if chat != actor.id:
             return None
         if not admin:
             return denied
-        return Response("Бот подключён. Открывайте заказы из уведомлений." if ru else
-                        "Bot connected. Open orders from notifications.")
+        return Response(
+            "Бот подключён. Открывайте заказы из уведомлений."
+            if ru
+            else "Bot connected. Open orders from notifications."
+        )
     if not admin or chat not in recipients(settings):
         return denied if callback else None
     if chat > 0 and chat != actor.id:
@@ -67,7 +80,8 @@ async def handle(session: AsyncSession, bot: Bot, update: Update, ciphertext: by
     if not manager and not callback:
         return denied
     query = select(TelegramDelivery).where(
-        TelegramDelivery.restaurant_id == restaurant.id, TelegramDelivery.bot_id == bot.id,
+        TelegramDelivery.restaurant_id == restaurant.id,
+        TelegramDelivery.bot_id == bot.id,
         TelegramDelivery.chat_id == chat,
     )
     if callback:
@@ -77,12 +91,15 @@ async def handle(session: AsyncSession, bot: Bot, update: Update, ciphertext: by
         key, expected, action = match.groups()
         if not manager and not action.isdigit():
             return denied
-        query = query.where(TelegramDelivery.id == UUID(hex=key),
-                            TelegramDelivery.message_id == message.message_id)
+        query = query.where(
+            TelegramDelivery.id == UUID(hex=key), TelegramDelivery.message_id == message.message_id
+        )
     else:
         assert reply is not None
-        query = query.where(TelegramDelivery.prompt_id == reply.message_id,
-                            TelegramDelivery.prompt_actor == actor.id)
+        query = query.where(
+            TelegramDelivery.prompt_id == reply.message_id,
+            TelegramDelivery.prompt_actor == actor.id,
+        )
     # Same lock ordering as API mutations: order first, then its delivery records.
     oid = await session.scalar(query.with_only_columns(TelegramDelivery.order_id))
     if oid is None:
@@ -109,10 +126,14 @@ async def handle(session: AsyncSession, bot: Bot, update: Update, ciphertext: by
         ):
             return stale
         if target in REASONS:
-            text = (f"Заказ №{order.order_number}. Ответьте на это сообщение причиной "
-                    f"{'отмены' if target == Status.CANCELLED else 'отклонения'} (1–500 символов)."
-                    if ru else f"Order #{order.order_number}. Reply with the reason for "
-                    f"{'cancellation' if target == Status.CANCELLED else 'rejection'} (1–500 characters).")
+            text = (
+                f"Заказ №{order.order_number}. Ответьте на это сообщение причиной "
+                f"{'отмены' if target == Status.CANCELLED else 'отклонения'} (1–500 символов)."
+                if ru
+                else f"Order #{order.order_number}. Reply with the reason for "
+                f"{'cancellation' if target == Status.CANCELLED else 'rejection'}"
+                " (1–500 characters)."
+            )
             return Response(text, (job.id, chat, message.message_id, actor.id, status, target))
     else:
         if not job.prompt_until or job.prompt_until <= now_utc() or job.prompt_status != status:
@@ -120,12 +141,21 @@ async def handle(session: AsyncSession, bot: Bot, update: Update, ciphertext: by
         target = Status(job.prompt_target)
         reason = (message.text or "").strip()
         if not 1 <= len(reason) <= 500 or "\x00" in reason or reason.startswith("/"):
-            return Response("Ответьте на запрос текстом от 1 до 500 символов." if ru else
-                            "Reply to the prompt with 1–500 characters.")
+            return Response(
+                "Ответьте на запрос текстом от 1 до 500 символов."
+                if ru
+                else "Reply to the prompt with 1–500 characters."
+            )
     assert target is not None
     await lifecycle.apply_transition(
-        session, order, target, admin=True, actor_id=None, comment=reason,
-        telegram_id=actor.id, telegram_name=str(admin["name"]),
+        session,
+        order,
+        target,
+        admin=True,
+        actor_id=None,
+        comment=reason,
+        telegram_id=actor.id,
+        telegram_name=str(admin["name"]),
     )
     return Response("Статус изменён" if ru else "Status updated")
 
@@ -156,8 +186,12 @@ async def process(db: Sessions, bot: Bot, update: Update, ciphertext: bytes) -> 
                     logger.warning("Callback acknowledgement unavailable")
             if response and response.prompt:
                 key, chat, original, actor, status, target = response.prompt
-                prompt = await bot.send_message(chat, response.text, reply_markup=ForceReply(),
-                                                reply_parameters=ReplyParameters(message_id=original))
+                prompt = await bot.send_message(
+                    chat,
+                    response.text,
+                    reply_markup=ForceReply(),
+                    reply_parameters=ReplyParameters(message_id=original),
+                )
                 async with db.begin() as session:
                     job = await session.get(TelegramDelivery, key, with_for_update=True)
                     if job:

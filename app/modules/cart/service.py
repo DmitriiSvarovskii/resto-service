@@ -1,8 +1,8 @@
+from dataclasses import dataclass, field
 from decimal import Decimal
 from hashlib import sha256
 from uuid import UUID
 
-from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
@@ -29,6 +29,62 @@ def limits(settings: RestaurantSettings, count: int, units: int) -> list[str]:
     if units > settings.max_cart_units:
         issues.append("CART_UNITS_LIMIT")
     return issues
+
+
+@dataclass
+class CartLines:
+    """Transaction-local state, valid only under the restaurant and cart locks."""
+
+    rows: list[CartItem] = field(default_factory=list)
+    selections: dict[UUID, list[UUID]] = field(default_factory=dict)
+    products: dict[UUID, Product] = field(default_factory=dict)
+    cards: dict[UUID, ProductView] = field(default_factory=dict)
+    modifiers: dict[UUID, Modifier] = field(default_factory=dict)
+
+    @classmethod
+    async def load(
+        cls, session: AsyncSession, cart: Cart, extra: UUID | None = None
+    ) -> "CartLines":
+        lines = cls()
+        rid = cart.restaurant_id
+        if extra is not None:
+            # POST must also validate a product which may not yet be in the cart.
+            lines.rows, lines.selections = await repo.items(session, cart)
+            ids = {row.product_id for row in lines.rows}
+            ids.add(extra)
+            lines.products, visible = await repo.products(session, rid, ids)
+        else:
+            active: dict[UUID, Product] = {}
+            for row, product, category_id, ids_in_row in await repo.contents(session, cart):
+                lines.rows.append(row)
+                lines.selections[row.id] = ids_in_row or []
+                lines.products[product.id] = product
+                if product.is_active and category_id is not None:
+                    active[product.id] = product
+            visible = list(active.values())
+        await lines.load_options(session, rid, visible)
+        return lines
+
+    async def load_options(self, session: AsyncSession, rid: UUID, visible: list[Product]) -> None:
+        if visible:
+            options = await catalog_repo.options(session, rid, [p.id for p in visible])
+            self.cards = catalog.assemble_cards(visible, options)
+            self.modifiers = {m.id: m for _, _, m in options if m is not None}
+        # Hidden products and detached/inactive choices still need names, prices and issues.
+        selected = {uid for row in self.rows for uid in self.selections[row.id]}
+        missing = selected.difference(self.modifiers)
+        if missing:
+            for modifier in await repo.missing_modifiers(session, rid, missing):
+                self.modifiers[modifier.id] = modifier
+
+    def render(self, row: CartItem) -> ItemView:
+        selected = sorted(
+            (self.modifiers[uid] for uid in self.selections[row.id]),
+            key=lambda option: (option.sort_order, option.id),
+        )
+        return item_view(
+            row, self.products[row.product_id], selected, self.cards.get(row.product_id)
+        )
 
 
 def item_view(
@@ -65,17 +121,16 @@ def item_view(
 
 
 async def view(
-    session: AsyncSession, restaurant: Restaurant, cart: Cart | None, *, translate: bool = True
+    session: AsyncSession,
+    restaurant: Restaurant,
+    cart: Cart | None,
+    *,
+    translate: bool = True,
+    lines: CartLines | None = None,
 ) -> CartView:
-    rows = await repo.contents(session, cart) if cart else []
-    cards: dict[UUID, ProductView] = {}
-    if rows:
-        ids = {row.product_id for row, _, _ in rows}
-        query = catalog_repo.products(restaurant.id).where(Product.id.in_(ids))
-        products = (await session.scalars(query)).all()
-        available = await catalog.cards(session, restaurant.id, products, translate=False)
-        cards = {c.id: c for c in available}
-    items = [item_view(row, p, mods, cards.get(p.id)) for row, p, mods in rows]
+    if lines is None:
+        lines = await CartLines.load(session, cart) if cart is not None else CartLines()
+    items = [lines.render(row) for row in lines.rows]
     if translate and items:
         names = await fields(session, restaurant.id, Product, [item.product_id for item in items])
         for item in items:
@@ -124,10 +179,11 @@ async def save_item(
     session: AsyncSession,
     restaurant: Restaurant,
     cart: Cart,
-    rows: list[CartItem],
+    lines: CartLines,
     data: AddItem | ChangeItem,
     source: CartItem | None,
 ) -> None:
+    rows = lines.rows
     if isinstance(data, AddItem):
         product_id, quantity, ids = data.product_id, data.quantity, data.modifier_ids
     else:
@@ -135,13 +191,15 @@ async def save_item(
         quantity = data.quantity if data.quantity is not None else source.quantity
         ids = data.modifier_ids
         if ids is None:
-            ids = await repo.selected_ids(session, source.id)
+            ids = lines.selections[source.id]
         if quantity < source.quantity and selection_key(ids) == source.selection_key:
             source.quantity = quantity
             return
         product_id = source.product_id
 
-    card = await catalog.product(session, restaurant.id, product_id, translate=False)
+    card = lines.cards.get(product_id)
+    if card is None:
+        raise AppError(404, "PRODUCT_NOT_FOUND", "Товар не найден")
     price = catalog.unit_price(card, ids)
     key = selection_key(ids)
     target = next(
@@ -166,7 +224,9 @@ async def save_item(
             target.quantity += quantity
             if source is not None:
                 await session.delete(source)
+                rows.remove(source)
         return
+    new = source is None
     if source is None:
         source = CartItem(cart_id=cart.id, restaurant_id=restaurant.id, product_id=product_id)
         session.add(source)
@@ -174,6 +234,10 @@ async def save_item(
     source.selection_key = key
     source.unit_price_at_selection = price
     await repo.replace_selection(session, source, ids)
+    lines.selections[source.id] = ids
+    if new:
+        rows.append(source)
+        rows.sort(key=lambda row: (row.created_at, row.id))
 
 
 async def change(
@@ -181,26 +245,31 @@ async def change(
     user_id: UUID,
     data: AddItem | ChangeItem | None = None,
     item_id: UUID | None = None,
+    *,
+    expected_version: int | None = None,
 ) -> CartView:
     """The caller owns the transaction. No payload means delete one item or clear."""
     restaurant = await repo.lock_restaurant(session)
     cart = await repo.lock_cart(
         session, user_id, restaurant.id, create=isinstance(data, AddItem), write=True
     )
-    rows = await repo.items(session, cart) if cart else []
-    source = find_item(rows, item_id) if item_id is not None else None
+    if expected_version is not None and expected_version != (cart.version if cart else 0):
+        raise AppError(409, "CART_CHANGED", "Состав корзины изменился")
+    lines = CartLines()
+    if cart is not None and (data is not None or item_id is not None):
+        extra = data.product_id if isinstance(data, AddItem) else None
+        lines = await CartLines.load(session, cart, extra)
+    source = find_item(lines.rows, item_id) if item_id is not None else None
     if cart is not None:
         if data is not None:
-            await save_item(session, restaurant, cart, rows, data, source)
+            await save_item(session, restaurant, cart, lines, data, source)
         elif source is not None:
             await session.delete(source)
+            lines.rows.remove(source)
         else:
             await repo.clear(session, cart)
-        cart.version += 1
-        cart.updated_at = func.clock_timestamp()
-        await session.flush()
-        await session.refresh(cart)
-    return await view(session, restaurant, cart)
+        cart = await repo.advance(session, cart)
+    return await view(session, restaurant, cart, lines=lines)
 
 
 async def read(session: AsyncSession, user_id: UUID) -> CartView:

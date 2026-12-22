@@ -4,7 +4,8 @@ import { ApiError } from '@/api/http'
 import { Switch } from '@/components/ui'
 import { useRestaurant, useUpdateRestaurant } from '@/hooks/useRestaurant'
 import { exclusive } from '@/utils'
-import { flagPatch, type Flag, type Restaurant } from './model'
+import { flagPatch } from './updates'
+import type { Flag, Restaurant } from './model'
 import './settings.css'
 
 export type Notice = { text: string; error?: boolean }

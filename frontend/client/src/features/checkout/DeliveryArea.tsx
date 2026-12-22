@@ -25,14 +25,15 @@ export function AreaSelect({ choice }: { choice: AreaChoice }) {
 
 export function usePreview(user: Account | undefined, mode: Mode, place: Restaurant | undefined,
   area: AreaChoice | undefined, enabled: boolean) {
-  const { data, refresh } = useBasket()
+  const { data, refresh, pending } = useBasket()
   const id = area?.selected?.id
   return useQuery({
-    queryKey: ['preview', user?.id, mode, data?.version, data?.subtotal, data?.issues,
+    queryKey: ['preview', user?.id, pending ? 'syncing' : mode, data?.version, data?.subtotal, data?.issues,
       place?.settings.delivery_pricing_mode, id, area?.selected?.fee,
       place?.settings.delivery_fee, place?.settings.minimum_delivery_order_amount],
-    enabled: enabled && !!user && !!data?.items.length && (!area || !!id),
-    staleTime: 0, gcTime: 0, retry: false,
+    enabled: enabled && !pending && !!user && !!data?.items.length && (!area || !!id),
+    // On focus/reconnect cart revalidation runs first, then enabled restarts the quote.
+    staleTime: 0, gcTime: 0, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: async ({ signal }) => {
       const result = await user!.client.authorized<Preview>('post', '/orders/preview', {
         fulfillment_type: mode, ...(id ? { delivery_area_id: id } : {}),

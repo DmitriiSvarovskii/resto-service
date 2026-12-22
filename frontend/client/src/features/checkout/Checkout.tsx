@@ -46,7 +46,7 @@ export function Checkout({ area, user, place, mode, choose, active, lock, back, 
   const attempt = useRef<ReturnType<typeof orderAttempt> | null>(null)
   const sending = useRef(false)
   const options = place ? modes(place.settings) : []
-  const enabled = active && !!data && !cart.pending && !cart.status && !busy && !unknown && options.includes(mode)
+  const enabled = active && !!data && !cart.fetching && !cart.pending && !cart.status && !busy && !unknown && options.includes(mode)
   const lastQuote = useRef<Preview | undefined>(undefined)
   const preview = usePreview(user, mode, place, area, enabled)
   const quote = preview.data
@@ -64,7 +64,7 @@ export function Checkout({ area, user, place, mode, choose, active, lock, back, 
     }
     lastQuote.current = quote
   }, [active, quote, preview.isFetching, preview.error])
-  const matches = !!data && !!quote && consistent(data, quote, mode)
+  const matches = !cart.pending && !!data && !!quote && consistent(data, quote, mode)
   const errors = validate(draft, mode)
   const invalid = Object.keys(errors)[0] as keyof Draft | undefined
   const reason = cart.status || (area && !area.selected ? tr('area.choose') : '') || barrier(data, place, mode, matches ? quote?.minimum_delivery_order_amount : undefined) ||
@@ -81,11 +81,12 @@ export function Checkout({ area, user, place, mode, choose, active, lock, back, 
 
   async function reload() {
     await Promise.all([refresh(), cache.invalidateQueries({ queryKey: ['restaurant'] })])
-    await cache.invalidateQueries({ queryKey: ['preview', user.id] })
+    // Re-enabling preview after the cart read already schedules a fresh quote.
+    await cache.invalidateQueries({ queryKey: ['preview', user.id] }, { cancelRefetch: false })
   }
 
   async function submit() {
-    if (sending.current) return
+    if (sending.current || cart.pending) return
     if (!attempt.current) {
       if (!ready || !quote) return
       if (!globalThis.crypto?.randomUUID) {
@@ -169,7 +170,7 @@ export function Checkout({ area, user, place, mode, choose, active, lock, back, 
       <div className="order-card">
         <div className="split"><h3>{tr('checkout.order')}</h3><button disabled={busy || unknown} onClick={back}>{tr('common.edit')}</button></div>
         {data?.items.map(row => <div key={row.id} className="order-line">
-          <div className="split"><span>{num(row.quantity)} × {row.product_name}</span><span>{rupees(row.item_total)}</span></div>
+          <div className="split"><span>{num(row.quantity)} × {row.product_name}</span><span>{cart.pending ? '…' : rupees(row.item_total)}</span></div>
           {!!row.selected_modifiers.length && <small>{row.selected_modifiers.map(m => m.name).join(', ')}</small>}
           {!row.is_available && <p className="warning">{row.issues.map(issue).join(' ')}</p>}
         </div>)}
@@ -194,7 +195,7 @@ export function Checkout({ area, user, place, mode, choose, active, lock, back, 
               target?.scrollIntoView({ block: 'center' })
             }}>{errors[invalid]}</button>}
         </>}
-      <Button disabled={busy || (!unknown && !ready)} onClick={submit}>
+      <Button disabled={busy || cart.pending || (!unknown && !ready)} onClick={submit}>
         {busy ? tr('checkout.sending') : unknown ? tr('checkout.retry')
           : preview.isFetching ? tr('checkout.calculating') : quote && matches && !preview.error ? tr('checkout.submit', { price: rupees(quote.total) }) : tr('cart.checkout')}
       </Button>

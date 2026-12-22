@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Pencil, Plus } from 'lucide-react'
 import { Button, Switch } from '@/components/ui'
 import { State } from '@/components/State'
-import { patch } from '@/features/auth/session'
+import { guardSession, patch } from '@/features/auth/session'
 import { exclusive } from '@/utils'
 import { ModifierEditor } from './Editor'
 import { Summary, useGroups } from './shared'
@@ -29,11 +29,14 @@ export function Modifiers() {
       notify(undefined)
       try {
         const { path, body } = availability(option.id, !option.is_available)
+        const verify = guardSession()
         const updated = await patch<Modifier>(path, body, option)
+        await client.cancelQueries({ queryKey: ['modifiers'], exact: true })
+        verify()
         client.setQueriesData<Modifier[]>({ queryKey: ['modifiers'], exact: true },
           current => current?.map(row => row.id === updated.id ? updated : row))
         notify({ text: msg(updated.is_available ? 'catalog.available' : 'catalog.stopped', { name: updated.name }) })
-        await refresh(client)
+        void client.invalidateQueries({ queryKey: ['analytics', 'live'] })
       } catch (err) {
         if (err instanceof ApiError && (err.uncertain || err.status === 409 || err.status === 404)) {
           void refresh(client)

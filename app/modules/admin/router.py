@@ -2,15 +2,13 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
-
 from fastapi.responses import FileResponse
 
 from app.api.dependencies import Config, Session, get_admin
 from app.core.errors import AppError
-from app.modules.admin import broadcasts, notifications, photos
+from app.modules.admin import broadcasts, notifications, photos, service
 from app.modules.admin import repository as repo
 from app.modules.admin import schemas as dto
-from app.modules.admin import service
 from app.modules.cart import repository as carts
 from app.modules.catalog.models import Category, Modifier, ModifierGroup, Product
 from app.modules.localization import schemas as languages
@@ -227,6 +225,19 @@ async def edit_category(
     return result
 
 
+@router.patch("/categories/{category_id}/activity")
+async def toggle_category(
+    category_id: UUID, data: dto.CatalogToggle, session: Session, current: Locked, actor: Admin
+) -> dto.CategoryView:
+    row = await service.category(
+        session, current, dto.CategoryPatch(is_active=data.value), category_id, toggle=(actor, data)
+    )
+    result = dto.CategoryView.model_validate(row)
+    await attach(session, current.id, Category, [result])
+    await session.commit()
+    return result
+
+
 @router.get("/products/{product_id}")
 async def product(product_id: UUID, session: Session, current: Current) -> dto.ProductView:
     row = await repo.entry(session, current.id, Product, product_id)
@@ -238,9 +249,14 @@ async def product(product_id: UUID, session: Session, current: Current) -> dto.P
 @router.post(
     "/product-photos",
     status_code=201,
-    openapi_extra={"requestBody": {"required": True, "content": {
-        "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
-    }}},
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            },
+        }
+    },
 )
 async def upload_product_photo(
     request: Request, session: Session, current: Current, actor: Admin
@@ -259,20 +275,48 @@ async def create_product(
     row, previous = await service.product(session, current, data)
     result = dto.ProductView.model_validate(row)
     await attach(session, current.id, Product, [result])
-    await photos.commit_product(session, config.media_root, actor.id, row, previous, data.photo_token)
+    await photos.commit_product(
+        session, config.media_root, actor.id, row, previous, data.photo_token
+    )
     result.image_url = row.image_url
+    result.updated_at = row.updated_at
+    return result
+
+
+@router.patch("/products/{product_id}/availability")
+async def toggle_product(
+    product_id: UUID, data: dto.CatalogToggle, session: Session, current: Locked, actor: Admin
+) -> dto.ProductView:
+    row, _ = await service.product(
+        session,
+        current,
+        dto.ProductPatch(is_available=data.value),
+        product_id,
+        toggle=(actor, data),
+    )
+    result = dto.ProductView.model_validate(row)
+    await attach(session, current.id, Product, [result])
+    await session.commit()
     return result
 
 
 @router.patch("/products/{product_id}")
 async def edit_product(
-    product_id: UUID, data: dto.ProductPatch, session: Session, current: Locked, actor: Admin, config: Config
+    product_id: UUID,
+    data: dto.ProductPatch,
+    session: Session,
+    current: Locked,
+    actor: Admin,
+    config: Config,
 ) -> dto.ProductView:
     row, previous = await service.product(session, current, data, product_id)
     result = dto.ProductView.model_validate(row)
     await attach(session, current.id, Product, [result])
-    await photos.commit_product(session, config.media_root, actor.id, row, previous, data.photo_token)
+    await photos.commit_product(
+        session, config.media_root, actor.id, row, previous, data.photo_token
+    )
     result.image_url = row.image_url
+    result.updated_at = row.updated_at
     return result
 
 
@@ -367,37 +411,55 @@ async def broadcast_list(session: Session, current: Current) -> dict[str, object
 
 @router.get("/broadcasts/history")
 async def broadcast_history(
-    session: Session, current: Current, page: Annotated[int, Query(ge=0, le=1000000)] = 0,
+    session: Session,
+    current: Current,
+    page: Annotated[int, Query(ge=0, le=1000000)] = 0,
 ) -> list[dict[str, object]]:
     return await broadcasts.history(session, current.id, page)
 
 
 @router.get("/broadcasts/{uid}/photo")
-async def broadcast_photo(uid: UUID, session: Session, current: Current, config: Config) -> FileResponse:
+async def broadcast_photo(
+    uid: UUID, session: Session, current: Current, config: Config
+) -> FileResponse:
     row = await broadcasts.find(session, current.id, uid)
     path = broadcasts.image_path(config.media_root, row)
     if not path.is_file():
         raise AppError(404, "BROADCAST_MISSING", "Фотография недоступна")
-    return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "private, no-store"})
+    return FileResponse(
+        path, media_type="image/webp", headers={"Cache-Control": "private, no-store"}
+    )
 
 
 @router.put("/broadcasts/{uid}", status_code=204, response_model=None)
 async def save_broadcast(
-    uid: UUID, data: broadcasts.Draft, session: Session, current: Locked, actor: Admin, config: Config,
+    uid: UUID,
+    data: broadcasts.Draft,
+    session: Session,
+    current: Locked,
+    actor: Admin,
+    config: Config,
 ) -> None:
     await broadcasts.save(session, current.id, uid, actor.id, config.media_root, data)
 
 
 @router.delete("/broadcasts/{uid}", status_code=204, response_model=None)
 async def delete_broadcast(
-    uid: UUID, revision: int, session: Session, current: Locked, config: Config,
+    uid: UUID,
+    revision: int,
+    session: Session,
+    current: Locked,
+    config: Config,
 ) -> None:
     await broadcasts.remove(session, current.id, uid, revision, config.media_root)
 
 
 @router.post("/broadcasts/{uid}/send", status_code=202)
 async def send_broadcast(
-    uid: UUID, data: broadcasts.Manual, session: Session, current: Locked,
+    uid: UUID,
+    data: broadcasts.Manual,
+    session: Session,
+    current: Locked,
 ) -> dict[str, bool]:
     await broadcasts.manual(session, current.id, uid, data)
     return {"queued": True}

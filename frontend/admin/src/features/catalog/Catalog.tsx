@@ -1,18 +1,18 @@
 import { renderMessage } from '@/i18n'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { get } from '@/features/auth/session'
 import { CatalogEditor } from './Editor'
-import type { Category, Editor } from './model'
+import type { SavedCategory, Editor } from './model'
 import './catalog.css'
 
 export function useCatalog() {
   const categories = useQuery({
-    queryKey: ['categories'],
-    queryFn: ({ signal }) => get<Category[]>('/categories', signal),
+    queryKey: ['categories'], staleTime: 0,
+    queryFn: ({ signal }) => get<SavedCategory[]>('/categories', signal),
   })
-  const rows = categories.data ?? []
-  const names = new Map(rows.map(row => [row.id, row.name]))
+  const rows = useMemo(() => categories.data ?? [], [categories.data])
+  const names = useMemo(() => new Map(rows.map(row => [row.id, row.name])), [rows])
   const [editor, edit] = useState<Editor>()
   const [message, notify] = useState<{ text: string; error?: boolean }>()
   const notice = message && <div role={message.error ? 'alert' : 'status'}

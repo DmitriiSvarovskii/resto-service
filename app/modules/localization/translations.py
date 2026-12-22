@@ -12,9 +12,7 @@ from app.modules.localization.service import memberships, validate_codes
 from app.modules.restaurants.models import Restaurant
 
 
-async def attach(
-    db: AsyncSession, rid: UUID, owner: type[Owner], views: Sequence[Any]
-) -> None:
+async def attach(db: AsyncSession, rid: UUID, owner: type[Owner], views: Sequence[Any]) -> None:
     rows = await load(db, rid, owner, [view.id for view in views], raw=True)
     for view in views:
         for code, row in rows.get(view.id, {}).items():
@@ -63,9 +61,7 @@ async def save(
 
     owner = type(row)
     model, key = TABLES[owner]
-    existing = (
-        {} if creating else (await load(db, rid, owner, [row.id], raw=True)).get(row.id, {})
-    )
+    existing = {} if creating else (await load(db, rid, owner, [row.id], raw=True)).get(row.id, {})
     had_english = "en" in existing and bool(existing["en"].name)
     for code, values in patches.items():
         previous = existing.get(code)

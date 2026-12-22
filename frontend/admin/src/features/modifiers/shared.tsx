@@ -1,5 +1,6 @@
 import { Coverage } from '@/features/content/Translations'
 import { tr, num } from '@/i18n'
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { get } from '@/features/auth/session'
 import { limits, type Group, type Modifier } from './model'
@@ -14,12 +15,15 @@ export function useGroups() {
     queryKey: ['modifiers'], staleTime: 0,
     queryFn: ({ signal }) => get<Modifier[]>('/modifiers', signal),
   })
-  const byGroup = new Map<string, Modifier[]>()
-  for (const option of options.data ?? []) {
-    const list = byGroup.get(option.modifier_group_id) ?? []
-    list.push(option)
-    byGroup.set(option.modifier_group_id, list)
-  }
+  const byGroup = useMemo(() => {
+    const result = new Map<string, Modifier[]>()
+    for (const option of options.data ?? []) {
+      const list = result.get(option.modifier_group_id) ?? []
+      list.push(option)
+      result.set(option.modifier_group_id, list)
+    }
+    return result
+  }, [options.data])
   return {
     groups: groups.data, byGroup, loading: groups.isPending || options.isPending,
     error: groups.error || options.error,

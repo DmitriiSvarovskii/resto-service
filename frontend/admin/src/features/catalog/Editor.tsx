@@ -3,7 +3,7 @@ import { languageKey } from '@/features/content/model'
 import { tr, renderMessage } from '@/i18n'
 import { ApiError } from '@/api/http'
 import { discard, useDraft } from '@/hooks/useDraft'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -11,20 +11,26 @@ import { ImageOff } from 'lucide-react'
 import { Button, Input, Modal, Switch } from '@/components/ui'
 
 import { Assignments } from '@/features/modifiers/Assignments'
-import { write } from '@/features/auth/session'
+import { merge } from './CatalogToggle'
+import { guardSession, write } from '@/features/auth/session'
 import { exclusive } from '@/utils'
-import { initial, invalidate, photoUrl, request, schema, tree, type Category, type Editor, type Values } from './model'
+import { initial, invalidate, photoUrl, request, schema, tree, type SavedCategory, type SavedProduct, type Category, type Editor, type Values } from './model'
 
-export function Photo({ url }: { url: string | null }) {
+export function Photo({ url, list = false, eager = false }: { url: string | null; list?: boolean; eager?: boolean }) {
   const [failed, setFailed] = useState('')
-  return url && photoUrl(url) && url !== failed
-    ? <img className="catalog-photo" alt={tr('catalog.photo')} loading="lazy" referrerPolicy="no-referrer"
-        src={url} onError={() => setFailed(url)} />
-    : <span className="catalog-photo" title={url ? tr('catalog.imageUnavailable') : tr('catalog.noPhoto')}><ImageOff /></span>
+  if (!url || !photoUrl(url) || url === failed) {
+    return <span className="catalog-photo" title={url ? tr('catalog.imageUnavailable') : tr('catalog.noPhoto')}><ImageOff /></span>
+  }
+  const preview = list && url.startsWith('/media/products/') ? url.replace('.webp', '-256.webp') : url
+  const src = failed === preview ? url : preview
+  return <img key={src} className="catalog-photo" alt={tr('catalog.photo')} decoding="async"
+    loading={eager || !list ? 'eager' : 'lazy'} referrerPolicy="no-referrer"
+    src={src} onError={() => setFailed(src)} />
 }
 
 export function Options({ rows, exclude }: { rows: Category[]; exclude?: string }) {
-  return tree(rows, undefined, exclude).map(({ row, depth }) =>
+  const options = useMemo(() => tree(rows, undefined, exclude), [rows, exclude])
+  return options.map(({ row, depth }) =>
     <option key={row.id} value={row.id}>
       {'— '.repeat(Math.min(depth, 5))}{depth > 5 && '[' + (depth + 1) + '] '}{row.name}{!row.is_active && tr('catalog.inactiveOption')}
     </option>)
@@ -110,8 +116,16 @@ export function CatalogEditor({ editor, rows, close, saved }: {
       !window.confirm(tr('catalog.deactivateThisCategoryAllItsSubcategories'))) return
     setBusy(true)
     try {
-      await write(method, path, body, editor.item, photo)
-      await invalidate(client, !product)
+      const verify = guardSession()
+      const row = await write<SavedCategory | SavedProduct>(method, path, body, editor.item, photo)
+      verify()
+      const before = editor.item
+      const stable = before && before.sort_order === row.sort_order && before.name === row.name &&
+        before.is_active === row.is_active && ('category_id' in before && 'category_id' in row
+          ? before.category_id === row.category_id && before.is_available === row.is_available
+          : 'parent_id' in before && 'parent_id' in row && before.parent_id === row.parent_id)
+      if (stable) merge(client, row, false)
+      else await invalidate(client, !product)
       saved()
     } catch (error) {
       if (error instanceof ApiError) content.serverError(error.code)

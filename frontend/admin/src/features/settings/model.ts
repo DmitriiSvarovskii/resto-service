@@ -1,11 +1,10 @@
-import { changed } from '@/features/content/conflict'
 import type { Translations } from '@/features/content/model'
 import { tr, msg } from '@/i18n'
 import { duration } from '@/i18n/format'
-import { ApiError } from '@/api/http'
 import { z } from 'zod'
-import type { QueryClient } from '@tanstack/react-query'
 import { integer, text } from '@/features/catalog/model'
+
+export { restaurantKey, flagPatch, checkConflict, confirmed } from './updates'
 
 export interface Area {
   id: string | null
@@ -45,8 +44,6 @@ export interface Restaurant {
 }
 export type Flag = 'accepting_orders' | 'delivery_enabled' | 'dine_in_enabled'
 export type Block = 'hours' | 'info' | 'delivery' | 'cancellation' | 'cart'
-export const restaurantKey = ['restaurant'] as const
-export const flagPatch = (key: Flag, value: boolean) => ({ [key]: value })
 
 function coordinate(max: number) {
   return z.string().trim().transform(value => value.replace(',', '.')).refine(value => {
@@ -136,21 +133,6 @@ export function changes(before: Body, after: Body): Body {
 }
 
 export type Update = { block: Block | 'flags'; body: Body; before: Body }
-
-export function checkConflict(update: Update, latest: Restaurant) {
-  const source: Body = update.block === 'info' ? { ...latest } : { ...latest.settings }
-  if (changed(update.before, source, update.body)) {
-    throw new ApiError(409, 'SETTINGS_CHANGED')
-  }
-}
-
-export async function confirmed(client: QueryClient, result: Restaurant | Settings, verify?: () => void) {
-  await client.cancelQueries({ queryKey: restaurantKey })
-  verify?.()
-  client.setQueriesData<Restaurant>({ queryKey: restaurantKey }, current =>
-    !current ? current : 'settings' in result ? result : { ...current, settings: result })
-  await Promise.all([restaurantKey, ['analytics']].map(queryKey => client.invalidateQueries({ queryKey })))
-}
 
 export function legacyDuration(seconds: number) {
   return seconds % 60 ? tr('settings.duration', { duration: duration(seconds) }) : ''

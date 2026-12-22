@@ -108,8 +108,11 @@ export function move(ids: string[], index: number, offset: number) {
 }
 
 export function refresh(client: QueryClient, productId?: string) {
-  const keys = productId ? [['assignments', productId], ['products']] :
-    [['modifier-groups'], ['modifiers'], ['assignments'], ['products']]
-  keys.push(['analytics'])
-  return Promise.all(keys.map(queryKey => client.invalidateQueries({ queryKey })))
+  const keys = productId ? [['assignments', productId]] :
+    [['modifier-groups'], ['modifiers'], ['assignments'], ['analytics', 'live']]
+  // Unknown outcomes may affect editor data. Defer the product read to its next observer.
+  return Promise.all([
+    client.invalidateQueries({ queryKey: ['products'], refetchType: 'none' }),
+    ...keys.map(queryKey => client.invalidateQueries({ queryKey })),
+  ])
 }

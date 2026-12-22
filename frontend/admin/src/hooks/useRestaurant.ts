@@ -1,7 +1,8 @@
 import { ApiError } from '@/api/http'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { get, guardSession, patch } from '@/features/auth/session'
-import { checkConflict, confirmed, restaurantKey, type Restaurant, type Settings, type Update } from '@/features/settings/model'
+import { checkConflict, confirmed, restaurantKey } from '@/features/settings/updates'
+import type { Restaurant, Settings, Update } from '@/features/settings/model'
 
 export function useRestaurant() {
   return useQuery({

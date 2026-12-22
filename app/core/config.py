@@ -21,7 +21,9 @@ class Settings(BaseSettings):
     @field_validator("media_root")
     @classmethod
     def external_media(cls, value: Path) -> Path:
-        if not value.is_absolute() or value.resolve().is_relative_to(Path(__file__).resolve().parents[2]):
+        if not value.is_absolute() or value.resolve().is_relative_to(
+            Path(__file__).resolve().parents[2]
+        ):
             raise ValueError("MEDIA_ROOT must be an absolute directory outside the project")
         return value.resolve()
 

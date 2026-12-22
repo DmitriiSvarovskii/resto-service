@@ -144,6 +144,7 @@
   "catalog.cancel": "Отмена",
   "catalog.category": "Категория",
   "catalog.categorySaved": "Категория сохранена",
+  "catalog.toggleConflict": "Запись изменилась. Проверьте текущее положение переключателя.",
   "catalog.couldNotChangeAvailability": "Не удалось изменить доступность",
   "catalog.couldNotSaveChanges": "Не удалось сохранить изменения.",
   "catalog.createAMenuCategoryFirst": "Сначала создайте категорию меню",

@@ -1,7 +1,8 @@
-import { tr, num } from '../../i18n'
+import '../../styles/orders.css'
+import { currentLanguage, tr, num } from '../../i18n'
 import { LanguageSwitch } from '../../i18n/Language'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useInfiniteQuery, useIsFetching, useQuery } from '@tanstack/react-query'
+import { memo, useCallback, useEffect, useMemo } from 'react'
+import { useInfiniteQuery, useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Button, IconButton, Notice } from '../../components/ui'
@@ -9,63 +10,51 @@ import { backButton } from '../auth/telegram'
 import type { Account } from '../auth/Access'
 import { rupees } from '../catalog/model'
 import { date, denied, fulfillment, group, interval, message, names, orderPath, states,
-  type Order, type Page, type Summary } from './model'
+  type Page, type Summary } from './model'
 import { OrderDetails } from './OrderDetails'
 
-function OrderCard({ user, row }: { user: Account; row: Summary }) {
+const OrderCard = memo(function OrderCard({ row }: { row: Summary; language: string }) {
   const navigate = useNavigate()
   const { search } = useLocation()
-  const button = useRef<HTMLButtonElement>(null)
-  const [visible, show] = useState(false)
-  useEffect(() => {
-    if (!window.IntersectionObserver) {
-      show(true)
-      return
-    }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        show(true)
-        observer.disconnect()
-      }
-    })
-    observer.observe(button.current!)
-    return () => observer.disconnect()
-  }, [])
-  // The list endpoint has counts only. Keep just the immutable items in this cache.
-  const composition = useQuery({
-    queryKey: ['order-names', user.id, row.id], enabled: visible, staleTime: Infinity,
-    queryFn: async ({ signal }) => {
-      const result = await user.client.authorized<Order>('get', orderPath(row.id), undefined, signal)
-      return result.items
-    },
-  })
-  return <button className="order-card summary" ref={button}
+  return <button className="order-card summary"
     onClick={() => navigate(orderPath(row.id) + search, { state: { fromOrders: true } })}>
     <span className="split"><strong>{tr('orders.number', { number: row.order_number })}</strong><ChevronRight size={19} /></span>
     <time dateTime={row.created_at}>{date(row.created_at)}</time>
     <span className="order-meta"><b className={row.status}>{states[row.status] ?? tr('orders.unknown')}</b> · {fulfillment(row.fulfillment_type)}</span>
-    <span className="order-names">{composition.data ? names(composition.data) : (composition.error ? tr('orders.summary') : tr('orders.itemsLoading'))}</span>
+    <span className="order-names">{row.product_names?.length ? names(row.product_names, row.total_items) : tr('orders.summary')}</span>
     <span className="split"><small>{tr('orders.units', { count: row.total_units, units: num(row.total_units) })}</small><strong>{rupees(row.total)}</strong></span>
   </button>
-}
+})
 
 function OrderList({ user, home }: { user: Account; home: () => void }) {
+  const cache = useQueryClient()
+  const queryKey = ['orders', user.id]
   const list = useInfiniteQuery({
-    queryKey: ['orders', user.id], initialPageParam: 1, staleTime: 0,
-    queryFn: ({ pageParam, signal }) => user.client.authorized<Page>(
-      'get', '/orders?page=' + pageParam + '&page_size=8', undefined, signal),
-    getNextPageParam: page => page.page < page.total_pages ? page.page + 1 : undefined,
+    queryKey, initialPageParam: { page: 1, head: '', total: 0 }, staleTime: 0, gcTime: 120_000, retry: false,
+    queryFn: async ({ pageParam, signal }): Promise<Page> => {
+      const { page, head, total } = pageParam
+      // The first page detects insertions. A shifted boundary invalidates every later page.
+      if (page > 1 && head) {
+        const previous = cache.getQueryData<{ pages: Page[] }>(queryKey)?.pages
+        const saved = previous?.[page - 1]
+        if (previous?.[0]?.items[0]?.id === head && saved && saved.total === total &&
+          saved.items.every(row => !interval(row.status))) return saved
+      }
+      return user.client.authorized<Page>('get', '/orders?page=' + page + '&page_size=8', undefined, signal)
+    },
+    getNextPageParam: (page, pages) => page.page < page.total_pages
+      ? { page: page.page + 1, head: pages[0].items[0]?.id ?? '', total: pages[0].total ?? 0 } : undefined,
     refetchInterval: query => !denied(query.state.error) &&
       query.state.data?.pages.some(page => page.items.some(row => interval(row.status))) ? 18000 : false,
     refetchIntervalInBackground: false,
   })
-  const { active, past } = group(list.data?.pages ?? [])
+  const { active, past } = useMemo(() => group(list.data?.pages ?? []), [list.data])
   if (list.isPending) return <Notice>{tr('orders.listLoading')}</Notice>
   if (denied(list.error)) return <Notice>{message(list.error)}</Notice>
   function section(title: string, rows: Summary[]) {
     return rows.length > 0 && <section>
       <h3>{title}</h3>
-      {rows.map(row => <OrderCard key={row.id} user={user} row={row} />)}
+      {rows.map(row => <OrderCard key={row.id} language={currentLanguage()} row={row} />)}
     </section>
   }
   return <>

@@ -9,7 +9,7 @@ import { Button, Modal } from '@/components/ui'
 import { State } from '@/components/State'
 import { date, rupees } from '@/utils'
 import { methods, statuses, type Order, type Detail, type Status, type HistoryEntry } from './types'
-import { actions, exclusive, failure, polling, refreshOrder, statusRequest } from './management'
+import { actions, exclusive, failure, polling, refreshOrder, terminal, statusRequest } from './management'
 
 export function Badge({ status }: Pick<Order, 'status'>) {
   const [label, tone] = statuses[status]
@@ -19,9 +19,9 @@ export function Badge({ status }: Pick<Order, 'status'>) {
 
 const sources = { ADMIN: 'orders.administrator', CUSTOMER: 'orders.customer', SYSTEM: 'orders.system' } as const
 
-function History({ id, zone }: { id: string; zone: string | undefined }) {
+function History({ id, zone, status }: { id: string; zone: string | undefined; status: Status }) {
   const { data, error, refetch } = useQuery({
-    ...polling, queryKey: ['history', id],
+    queryKey: ['history', id, status], staleTime: Infinity, gcTime: 0,
     queryFn: ({ signal }) => get<{ items: HistoryEntry[] }>('/orders/' + id + '/history', signal),
   })
   return <section>
@@ -53,8 +53,10 @@ export function OrderDetails({ order, close, readOnly = false }: {
   const [target, setTarget] = useState<'CANCELLED' | 'REJECTED'>()
   const [reason, setReason] = useState('')
   const [notice, notify] = useState<{ text: string; error: boolean }>()
-  const { data, error, refetch } = useQuery({
-    ...polling, queryKey: ['order', order.id],
+  const { data, error, refetch } = useQuery<Detail>({
+    ...polling, queryKey: ['order', order.id], gcTime: 0,
+    refetchInterval: query => query.state.data && terminal(query.state.data.status) ? false : 15000,
+    refetchOnWindowFocus: query => !query.state.data || !terminal(query.state.data.status),
     queryFn: ({ signal }) => get<Detail>('/orders/' + order.id, signal),
   })
   useDraft(!!reason, busy)
@@ -71,6 +73,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
       try { request = statusRequest(order.id, status, reason) }
       catch (err) { notify({ text: failure(err), error: true }); return }
 
+      let confirmed: Detail | undefined
       setBusy(true)
       notify(undefined)
       try {
@@ -79,13 +82,14 @@ export function OrderDetails({ order, close, readOnly = false }: {
         await client.cancelQueries({ queryKey: ['order', order.id] })
         verify()
         client.setQueriesData({ queryKey: ['order', order.id], exact: true }, updated)
+        confirmed = updated
         setTarget(undefined)
         setReason('')
         notify({ text: msg('orders.updated', { status: updated.status }), error: false })
       } catch (err) {
         notify({ text: err instanceof ApiError ? failure(err) : 'orders.couldNotChangeTheStatusCheck', error: true })
       } finally {
-        await refreshOrder(client, order.id)
+        await refreshOrder(client, order.id, confirmed)
         setBusy(false)
       }
     })
@@ -149,7 +153,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
         {data.fulfillment_type === 'DELIVERY' && <div className="line">{tr('method.DELIVERY')}<span>{rupees(data.delivery_fee)}</span></div>}
 
         <h2 className="line">{tr('orders.total')} {data.currency}<span>{rupees(data.total)}</span></h2>
-        <History id={order.id} zone={zone} />
+        <History id={order.id} zone={zone} status={data.status} />
       </div>}
   </Modal>
 }

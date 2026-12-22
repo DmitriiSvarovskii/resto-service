@@ -1,30 +1,34 @@
-import { tr, num } from '../../i18n'
-import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { currentLanguage, tr, num } from '../../i18n'
+import { memo, useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, List, Plus } from 'lucide-react'
 import { BottomSheet, IconButton, Notice } from '../../components/ui'
-import { offer, rupees, sections, type Menu, type Product, type Section } from './model'
+import { offer, rupees, type Product, type Section } from './model'
 
 import { ProductImage } from '../../components/ProductImage'
 import { useBasket } from '../cart/useCart'
-import { LineStepper } from '../cart/Cart'
+import { Stepper } from '../cart/Cart'
+import type { Line } from '../cart/model'
 
-function ProductCard({ product, eager }: { product: Product; eager: boolean }) {
-  const price = offer(product)
-  const cart = useBasket()
-  const lines = cart.data?.items.filter(row => row.product_id === product.id) ?? []
-  const simple = !product.modifier_groups.length && lines.length <= 1 && !lines[0]?.selected_modifiers.length
-  const details = () => cart.open({ product: product.id })
+type CardProps = Pick<ReturnType<typeof useBasket>, 'open' | 'write'> & {
+  product: Product; eager: boolean; language: string; line?: Line; count: number
+}
+
+const ProductCard = memo(function ProductCard({ product, eager, line, count, open, write }: CardProps) {
+  const simple = !product.modifier_groups.length && (!count || (line && !line.selected_modifiers.length))
+  const details = () => open({ product: product.id })
+  const price = simple && line && !line.is_available ? null : offer(product)
   return <article>
     <button className="inspect" aria-label={product.name} onClick={details} />
     <div className="photo">
-      <ProductImage key={product.image_url} product={product} eager={eager} />
-      {simple && lines[0] ? <LineStepper line={lines[0]} /> : <>
-        {!!lines.length && <button className="variants" aria-label={tr('menu.inCart', { name: product.name })}
-          onClick={() => cart.open({ variants: product.id })}>
-          {num(lines.reduce((sum, row) => sum + row.quantity, 0))}
+      <ProductImage key={product.image_url} product={product} size={672} eager={eager} />
+      {simple && line ? <Stepper value={line.quantity} disabled={!price || !line.is_available}
+        change={delta => write({ line, delta })} /> : <>
+        {!!count && <button className="variants" aria-label={tr('menu.inCart', { name: product.name })}
+          onClick={() => open({ variants: product.id })}>
+          {num(count)}
         </button>}
         {price && <IconButton label={tr('menu.add', { name: product.name })} className="add"
-          onClick={simple ? () => cart.write({ add: product.id, quantity: 1, ids: [] }) : details}>
+          onClick={simple ? () => write({ product, add: product.id, quantity: 1, ids: [] }) : details}>
           <Plus size={22} />
         </IconButton>}
       </>}
@@ -34,7 +38,7 @@ function ProductCard({ product, eager }: { product: Product; eager: boolean }) {
     {product.weight != null && <small>{tr('menu.weight', { weight: num(product.weight) })}</small>}
     {!price && <small>{tr('menu.notNow')}</small>}
   </article>
-}
+})
 
 function Outline({ rows, select }: { rows: Section[]; select: (id: string) => void }) {
   const [collapsed, setCollapsed] = useState(new Set<string>())
@@ -59,7 +63,7 @@ function Outline({ rows, select }: { rows: Section[]; select: (id: string) => vo
 
 const motion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
 
-function CategoryNavigation({ rows }: { rows: Section[] }) {
+const CategoryNavigation = memo(function CategoryNavigation({ rows }: { rows: Section[]; language: string }) {
   const roots = useMemo(() => rows.filter(row => !row.depth), [rows])
   const [active, activate] = useState(roots[0].id)
   const [open, show] = useState(false)
@@ -141,25 +145,46 @@ function CategoryNavigation({ rows }: { rows: Section[] }) {
     <IconButton label={tr('menu.outline')} onClick={() => show(true)}><List /></IconButton>
     {open && <BottomSheet title={tr('menu.title')} close={close}><Outline rows={rows} select={select} /></BottomSheet>}
   </nav>
-}
+})
 
-export function Catalog({ menu }: { menu?: Menu }) {
-  const fresh = useMemo(() => menu && sections(menu), [menu])
+export function Catalog({ rows: fresh, visible = true }: { rows?: Section[]; visible?: boolean }) {
+  const { data, open, write } = useBasket()
+  const language = currentLanguage()
+  const byProduct = useMemo(() => {
+    const result = new Map<string, { line?: Line; count: number }>()
+    for (const line of data?.items ?? []) {
+      const previous = result.get(line.product_id)
+      result.set(line.product_id, { line: previous ? undefined : line, count: (previous?.count ?? 0) + line.quantity })
+    }
+    return result
+  }, [data?.items])
   // Retain navigation and the open outline, never labels from the previous language.
   const [outline, remember] = useState<Section[]>([])
   useLayoutEffect(() => {
     if (fresh) remember(fresh.map(row => ({ ...row, name: '…', products: [] })))
   }, [fresh])
   const rows = fresh ?? outline
-  if (!rows.length) return menu ? <Notice>{tr('menu.empty')}</Notice> : null
-  const available = rows.some(row => row.products.some(product => offer(product) !== null))
+  const available = useMemo(() => rows.some(row => row.products.some(product => offer(product) !== null)), [rows])
+  const first = useMemo(() => {
+    const ids = new Set<string>()
+    for (const row of rows) {
+      for (const product of row.products) {
+        if (product.image_url) ids.add(product.id)
+        if (ids.size === 2) return ids
+      }
+    }
+    return ids
+  }, [rows])
+  if (!rows.length) return fresh ? <Notice>{tr('menu.empty')}</Notice> : null
   return <div className="catalog">
-    <CategoryNavigation rows={rows} />
-    {menu && !available && <Notice>{tr('menu.empty')}</Notice>}
-    {rows.map((row, index) => <section key={row.id} id={row.id} className="pad">
+    <CategoryNavigation language={language} rows={rows} />
+    {fresh && !available && <Notice>{tr('menu.empty')}</Notice>}
+    {rows.map(row => <section key={row.id} id={row.id} className="pad">
       {row.depth ? <h3>{row.name}</h3> : <h2>{row.name}</h2>}
       {!!row.products.length && <div className="products grid grid-cols-2">
-        {row.products.map((product, i) => <ProductCard key={product.id} product={product} eager={index === 0 && i < 4} />)}
+        {row.products.map(product => <ProductCard key={product.id} product={product} eager={visible && first.has(product.id)}
+          language={language} open={open} write={write} line={byProduct.get(product.id)?.line}
+          count={byProduct.get(product.id)?.count ?? 0} />)}
       </div>}
     </section>)}
   </div>

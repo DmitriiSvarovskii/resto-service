@@ -66,11 +66,16 @@ export function sections(menu: Menu): Section[] {
   return rows.filter(row => keep.has(row.id))
 }
 
+const money = new Map<string, Intl.NumberFormat>()
+
 export function rupees(value: string | bigint) {
-  return new Intl.NumberFormat(locale(), {
+  const language = locale()
+  const formatter = money.get(language) ?? new Intl.NumberFormat(language, {
     style: 'currency', currency: 'INR', currencyDisplay: 'narrowSymbol',
     minimumFractionDigits: 0, maximumFractionDigits: 0,
-  }).formatToParts(BigInt(value)).map(part => part.type === 'currency' ? '₹' : part.value).join('')
+  })
+  money.set(language, formatter)
+  return formatter.formatToParts(BigInt(value)).map(part => part.type === 'currency' ? '₹' : part.value).join('')
 }
 
 // Preserve the original import for existing consumers.

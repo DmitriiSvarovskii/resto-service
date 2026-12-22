@@ -42,7 +42,8 @@ void i18n.use(initReactI18next).init({
 
 export const currentLanguage = (): Language => i18n.language === 'ru' ? 'ru' : 'en'
 export const locale = () => currentLanguage() === 'ru' ? 'ru-RU' : 'en-US'
-export const num = (value: number) => new Intl.NumberFormat(locale()).format(value)
+const numbers = { ru: new Intl.NumberFormat('ru-RU'), en: new Intl.NumberFormat('en-US') }
+export const num = (value: number) => numbers[currentLanguage()].format(value)
 export const coordinate = (value: number) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 6 }).format(value)
 export function tr(key: Key, values: Record<string, string | number> = {}): string {
   return i18n.t(key, values)

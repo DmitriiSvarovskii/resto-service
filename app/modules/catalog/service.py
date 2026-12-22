@@ -27,25 +27,34 @@ async def categories(session: AsyncSession, restaurant_id: UUID) -> list[Categor
 
 
 async def category(session: AsyncSession, restaurant_id: UUID, category_id: UUID) -> CategoryView:
-    for item in await categories(session, restaurant_id):
-        if item.id == category_id:
-            return item
-    raise AppError(404, "CATEGORY_NOT_FOUND", "Категория не найдена")
+    rows = await repository.categories(session, restaurant_id, category_id)
+    if not rows:
+        raise AppError(404, "CATEGORY_NOT_FOUND", "Категория не найдена")
+    item = CategoryView.model_validate(rows[0])
+    await localize(session, restaurant_id, Category, [item])
+    return item
 
 
-async def cards(
-    session: AsyncSession, restaurant_id: UUID, rows: Sequence[Product], *, translate: bool = True
-) -> list[ProductView]:
+def assemble_cards(
+    rows: Sequence[Product], options: Sequence[tuple[UUID, ModifierGroup, Modifier | None]]
+) -> dict[UUID, ProductView]:
     items = {row.id: ProductView.model_validate(row) for row in rows}
-    if not items:
-        return []
-    options = await repository.options(session, restaurant_id, list(items))
     for product_id, group, modifier in options:
         attached = items[product_id].modifier_groups
         if not attached or attached[-1].id != group.id:
             attached.append(GroupView.model_validate(group))
         if modifier is not None:
             attached[-1].modifiers.append(ModifierView.model_validate(modifier))
+    return items
+
+
+async def cards(
+    session: AsyncSession, restaurant_id: UUID, rows: Sequence[Product], *, translate: bool = True
+) -> list[ProductView]:
+    if not rows:
+        return []
+    options = await repository.options(session, restaurant_id, [row.id for row in rows])
+    items = assemble_cards(rows, options)
     if translate:
         groups = [group for item in items.values() for group in item.modifier_groups]
         modifiers = [option for group in groups for option in group.modifiers]
@@ -56,8 +65,13 @@ async def cards(
 
 
 async def menu(session: AsyncSession, restaurant_id: UUID) -> Menu:
-    rows = await repository.categories(session, restaurant_id)
-    nodes = {row.id: MenuCategory.model_validate(row) for row in rows}
+    nodes: dict[UUID, MenuCategory] = {}
+    products: list[Product] = []
+    for row, product_row in await repository.menu_rows(session, restaurant_id):
+        if row.id not in nodes:
+            nodes[row.id] = MenuCategory.model_validate(row)
+        if product_row is not None:
+            products.append(product_row)
     await localize(session, restaurant_id, Category, nodes.values())
     roots: list[MenuCategory] = []
     for node in nodes.values():
@@ -65,8 +79,7 @@ async def menu(session: AsyncSession, restaurant_id: UUID) -> Menu:
             roots.append(node)
         else:
             nodes[node.parent_id].children.append(node)
-    products = await session.scalars(repository.products(restaurant_id))
-    for item in await cards(session, restaurant_id, products.all()):
+    for item in await cards(session, restaurant_id, products):
         if item.category_id in nodes:
             nodes[item.category_id].products.append(item)
     return Menu(categories=roots)

@@ -11,7 +11,12 @@ from app.modules.cart import repository as carts
 from app.modules.catalog.models import Category, Modifier, ModifierGroup, Product
 from app.modules.localization.translations import save
 from app.modules.restaurants.areas import rows as area_rows
-from app.modules.restaurants.models import AreaTranslation, DeliveryArea, Restaurant, RestaurantSettings
+from app.modules.restaurants.models import (
+    AreaTranslation,
+    DeliveryArea,
+    Restaurant,
+    RestaurantSettings,
+)
 from app.modules.users.models import User
 from app.modules.users.service import active, require_admin
 
@@ -52,10 +57,16 @@ async def settings_view(session: AsyncSession, row: RestaurantSettings) -> dto.A
     result = dto.AdminSettings.model_validate(row)
     for area in await area_rows(session, row.restaurant_id):
         names = {t.language_code: t.name for t in area.translations}
-        result.delivery_areas.append(dto.AreaData(
-            id=area.id, name_ru=names["ru"], name_en=names["en"], fee=area.fee,
-            is_active=area.is_active, sort_order=area.sort_order,
-        ))
+        result.delivery_areas.append(
+            dto.AreaData(
+                id=area.id,
+                name_ru=names["ru"],
+                name_en=names["en"],
+                fee=area.fee,
+                is_active=area.is_active,
+                sort_order=area.sort_order,
+            )
+        )
     return result
 
 
@@ -76,7 +87,11 @@ async def update_settings(
                     session.add(area)
                 else:
                     area = existing[item.id]
-                area.fee, area.is_active, area.sort_order = item.fee, item.is_active, item.sort_order
+                area.fee, area.is_active, area.sort_order = (
+                    item.fee,
+                    item.is_active,
+                    item.sort_order,
+                )
                 translations = {t.language_code: t for t in area.translations}
                 for code, name in (("ru", item.name_ru), ("en", item.name_en)):
                     if code in translations:
@@ -92,8 +107,22 @@ async def update_settings(
     return await settings_view(session, row)
 
 
+def check_toggle(actor: User, row: Category | Product, change: dto.CatalogToggle) -> None:
+    # The authenticated actor comes from get_admin, never from the request body.
+    if actor.id != change.expected_user_id:
+        raise AppError(401, "ADMIN_SESSION_INVALID", "Сменился пользователь панели")
+    current = row.is_available if isinstance(row, Product) else row.is_active
+    if row.updated_at != change.expected_updated_at or current != change.expected_value:
+        raise AppError(409, "EDIT_CONFLICT", "Запись изменилась")
+
+
 async def category(
-    session: AsyncSession, restaurant: Restaurant, data: dto.CategoryPatch, uid: UUID | None = None
+    session: AsyncSession,
+    restaurant: Restaurant,
+    data: dto.CategoryPatch,
+    uid: UUID | None = None,
+    *,
+    toggle: tuple[User, dto.CatalogToggle] | None = None,
 ) -> Category:
     rid = restaurant.id
     if data.parent_id is not None:
@@ -103,6 +132,8 @@ async def category(
             if await session.scalar(select(tree.c.id).where(tree.c.id == data.parent_id)):
                 raise AppError(409, "CATEGORY_CYCLE", "Нельзя создать цикл категорий")
     row = await repo.entry(session, rid, Category, uid) if uid else Category(restaurant_id=rid)
+    if toggle is not None:
+        check_toggle(toggle[0], row, toggle[1])
     was_active = row.is_active if uid else None
     apply_fields(row, data)
     session.add(row)
@@ -112,12 +143,19 @@ async def category(
 
 
 async def product(
-    session: AsyncSession, restaurant: Restaurant, data: dto.ProductPatch, uid: UUID | None = None
+    session: AsyncSession,
+    restaurant: Restaurant,
+    data: dto.ProductPatch,
+    uid: UUID | None = None,
+    *,
+    toggle: tuple[User, dto.CatalogToggle] | None = None,
 ) -> tuple[Product, str | None]:
     rid = restaurant.id
     if data.category_id is not None:
         await repo.entry(session, rid, Category, data.category_id)
     row = await repo.entry(session, rid, Product, uid) if uid else Product(restaurant_id=rid)
+    if toggle is not None:
+        check_toggle(toggle[0], row, toggle[1])
     previous = row.image_url
     was_active = row.is_active if uid else None
     apply_fields(row, data)

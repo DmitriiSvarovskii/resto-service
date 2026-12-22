@@ -44,8 +44,7 @@ async def languages(db: AsyncSession, rid: UUID) -> tuple[str, ...]:
             select(Restaurant.default_language_code, RestaurantLanguage.language_code)
             .outerjoin(
                 RestaurantLanguage,
-                (RestaurantLanguage.restaurant_id == Restaurant.id)
-                & RestaurantLanguage.is_enabled,
+                (RestaurantLanguage.restaurant_id == Restaurant.id) & RestaurantLanguage.is_enabled,
             )
             .where(Restaurant.id == rid)
         )
@@ -106,9 +105,7 @@ async def fields(
     return result
 
 
-async def localize(
-    db: AsyncSession, rid: UUID, owner: type[Owner], views: Collection[Any]
-) -> None:
+async def localize(db: AsyncSession, rid: UUID, owner: type[Owner], views: Collection[Any]) -> None:
     """Apply only to response DTOs, never to session-bound entities."""
     values = await fields(db, rid, owner, [item.id for item in views])
     for item in views:

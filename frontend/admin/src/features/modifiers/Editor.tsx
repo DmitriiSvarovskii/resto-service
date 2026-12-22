@@ -44,7 +44,13 @@ export function ModifierEditor({ editor, close, saved }: {
     setBusy(true)
     try {
       await write(method, path, body, editor.item)
-      await refresh(client)
+      if (group) {
+        await Promise.all(['modifier-groups', 'assignments'].map(key =>
+          client.invalidateQueries({ queryKey: [key] })))
+      } else {
+        await client.invalidateQueries({ queryKey: ['modifiers'] })
+      }
+      void client.invalidateQueries({ queryKey: ['analytics', 'live'] })
       saved()
     } catch (error) {
       if (error instanceof ApiError) content.serverError(error.code)

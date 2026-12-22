@@ -1,7 +1,7 @@
-import { tr, num } from '../../i18n'
+import { currentLanguage, tr, num } from '../../i18n'
 import { LanguageSwitch } from '../../i18n/Language'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { BottomSheet, Button, IconButton, Notice } from '../../components/ui'
 import { backButton } from '../auth/telegram'
@@ -9,7 +9,7 @@ import type { Account } from '../auth/Access'
 import { rupees } from '../catalog/model'
 import {
   cancelOrder, clock, date, denied, fulfillment, interval, message, orderPath, progress, seconds, states,
-  type History, type Order, type Status,
+  type History, type Order, type Page, type Status,
 } from './model'
 
 function StatusCard({ order }: { order: Order }) {
@@ -57,17 +57,17 @@ export function Contents({ order }: { order: Order }) {
   </>
 }
 
+// Countdown ticks must not rebuild every product and modifier in the order.
+const OrderContents = memo(function OrderContents({ order }: { order: Order; language: string }) {
+  return <Contents order={order} />
+})
+
 function Timeline({ user, id, status }: { user: Account; id: string; status: Status }) {
   const history = useQuery({
-    queryKey: ['history', user.id, id], staleTime: 0,
+    queryKey: ['history', user.id, id, status], staleTime: Infinity, gcTime: 0,
     queryFn: ({ signal }) => user.client.authorized<History>('get', orderPath(id) + '/history', undefined, signal),
   })
   const { refetch } = history
-  const previous = useRef(status)
-  useEffect(() => {
-    if (previous.current !== status) void refetch()
-    previous.current = status
-  }, [status, refetch])
   return <section className="order-card">
     <h3>{tr('orders.history')}</h3>
     {history.isPending && <Notice>{tr('orders.historyLoading')}</Notice>}
@@ -115,15 +115,17 @@ export function OrderDetails({ user, id, back }: { user: Account; id: string; ba
   const sending = useRef(false)
   const [notice, notify] = useState<{ error: unknown; unverified?: boolean }>()
   const [unverified, mark] = useState<number>()
-  const detail = useQuery({
-    queryKey: key, staleTime: 0, enabled: !busy,
+  const detail = useQuery<Order>({
+    queryKey: key, gcTime: 0, enabled: !busy,
+    staleTime: query => query.state.data && !interval(query.state.data.status) ? Infinity : 0,
     queryFn: ({ signal }) => user.client.authorized<Order>('get', orderPath(id), undefined, signal),
     refetchInterval: query => query.state.data && !denied(query.state.error) ? interval(query.state.data.status) : false,
     refetchIntervalInBackground: false,
   })
   const order = denied(detail.error) ? undefined : detail.data
   const { refetch } = detail
-  const left = useRemaining(busy ? undefined : order, refetch)
+  const checkDeadline = useCallback(() => { void refetch({ cancelRefetch: false }) }, [refetch])
+  const left = useRemaining(busy ? undefined : order, checkDeadline)
   const status = order?.status
   const awaitingCheck = unverified === detail.dataUpdatedAt
   const feedback = !notice || (unverified !== undefined && !awaitingCheck) ? ''
@@ -134,8 +136,13 @@ export function OrderDetails({ user, id, back }: { user: Account; id: string; ba
     if (!modal) return backButton(back)
   }, [modal, back])
   useEffect(() => {
-    if (status) void cache.invalidateQueries({ queryKey: ['orders', user.id] })
-  }, [cache, status, user.id])
+    if (!status) return
+    cache.setQueriesData<InfiniteData<Page>>({ queryKey: ['orders', user.id], exact: true }, old =>
+      old && { ...old, pages: old.pages.map(page =>
+        page.items.some(row => row.id === id && row.status !== status)
+          ? { ...page, items: page.items.map(row => row.id === id ? { ...row, status } : row) }
+          : page) })
+  }, [cache, id, status, user.id])
 
   async function cancel() {
     if (sending.current || !order || !seconds(order, Date.now())) return
@@ -148,7 +155,6 @@ export function OrderDetails({ user, id, back }: { user: Account; id: string; ba
       const result = await cancelOrder(user.client, id)
       cache.setQueryData(key, result.order)
       if ('error' in result && result.order.status !== 'CANCELLED') notify({ error: result.error })
-      void cache.invalidateQueries({ queryKey: ['orders', user.id] })
     } catch (error) {
       mark(detail.dataUpdatedAt)
       notify({ error, unverified: true })
@@ -169,7 +175,7 @@ export function OrderDetails({ user, id, back }: { user: Account; id: string; ba
     {order && <>
       <StatusCard order={order} />
       {feedback && <p role="status" className="order-notice">{feedback}</p>}
-      <Contents order={order} />
+      <OrderContents order={order} language={currentLanguage()} />
       <Timeline user={user} id={id} status={order.status} />
       {(busy || left > 0) && <div className="cancel-order">
         {!busy && <p>{tr('orders.remaining', { time: clock(left) })}</p>}

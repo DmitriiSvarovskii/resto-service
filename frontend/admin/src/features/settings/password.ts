@@ -19,8 +19,4 @@ export const passwordSchema = z.object({
 export type PasswordForm = z.infer<typeof passwordSchema>
 export type PasswordBody = Omit<PasswordForm, 'confirmation'>
 
-export async function replacePassword(values: PasswordForm, send: (body: PasswordBody) => Promise<void>,
-  terminate: () => void) {
-  await send({ current_password: values.current_password, new_password: values.new_password })
-  terminate()
-}
+export { replacePassword } from './replacePassword'

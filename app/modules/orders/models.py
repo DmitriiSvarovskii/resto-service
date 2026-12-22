@@ -64,10 +64,16 @@ class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["restaurant_id", "delivery_area_id"], ["delivery_areas.restaurant_id", "delivery_areas.id"],
+            ["restaurant_id", "delivery_area_id"],
+            ["delivery_areas.restaurant_id", "delivery_areas.id"],
             name="fk_order_area",
         ),
-        CheckConstraint("(delivery_area_id IS NULL AND delivery_area_name IS NULL) OR (fulfillment_type = 'DELIVERY' AND delivery_area_id IS NOT NULL AND delivery_area_name IS NOT NULL)", name="order_area_snapshot"),
+        CheckConstraint(
+            "(delivery_area_id IS NULL AND delivery_area_name IS NULL) OR "
+            "(fulfillment_type = 'DELIVERY' AND "
+            "delivery_area_id IS NOT NULL AND delivery_area_name IS NOT NULL)",
+            name="order_area_snapshot",
+        ),
         CheckConstraint("total <= 257000100000", name="cap_orders_total"),
         CheckConstraint("delivery_fee <= 100000", name="cap_orders_delivery_fee"),
         CheckConstraint("subtotal <= 257000000000", name="cap_orders_subtotal"),
@@ -242,8 +248,13 @@ class TelegramDelivery(Base):
         ForeignKeyConstraint(["restaurant_id", "order_id"], ["orders.restaurant_id", "orders.id"]),
         UniqueConstraint("order_id", "chat_id", name="uq_order_chat"),
         Index("ix_telegram_due", "due", postgresql_where=text("due IS NOT NULL")),
-        Index("ix_telegram_prompt", "bot_id", "chat_id", "prompt_id",
-              postgresql_where=text("prompt_id IS NOT NULL")),
+        Index(
+            "ix_telegram_prompt",
+            "bot_id",
+            "chat_id",
+            "prompt_id",
+            postgresql_where=text("prompt_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

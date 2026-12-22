@@ -88,7 +88,17 @@ async def page_orders(
     if fulfillment_type is not None:
         filters.append(Order.fulfillment_type == fulfillment_type)
     total, rows = await order_rows(session, filters, page, page_size)
-    items = [OrderSummary.model_validate(row) for row in rows]
+    items = [
+        OrderSummary.model_validate(
+            {
+                **row,
+                "product_names": [
+                    name for name in (row["first_name"], row["second_name"]) if name is not None
+                ],
+            }
+        )
+        for row in rows
+    ]
     return OrderPage(items=items, total=total, page=page, page_size=page_size)
 
 
@@ -127,9 +137,19 @@ async def order_rows(
         .limit(page_size)
         .subquery()
     )
+    # Checkout numbers snapshot lines from zero. (order_id, position) is unique.
+    names = (
+        []
+        if contacts
+        else [
+            func.max(OrderItem.product_name).filter(OrderItem.position == position).label(label)
+            for position, label in enumerate(("first_name", "second_name"))
+        ]
+    )
     query = (
         select(
             selected,
+            *names,
             func.count(OrderItem.id).label("total_items"),
             func.sum(OrderItem.quantity).label("total_units"),
         )

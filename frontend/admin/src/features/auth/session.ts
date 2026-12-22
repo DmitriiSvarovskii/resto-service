@@ -4,7 +4,8 @@ import { bindLanguage } from '@/i18n/preferences'
 import { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { ApiError, csrfHeaders, http, postAuth } from '@/api/http'
-import { replacePassword, type PasswordForm } from '@/features/settings/password'
+import type { PasswordForm } from '@/features/settings/password'
+import { replacePassword } from '@/features/settings/replacePassword'
 import { expired, fence, restore, singleFlight } from './rotation'
 
 interface Session {
@@ -38,6 +39,7 @@ const me = async () => (await http.get<Session>('/auth/me')).data
 
 let timer: number
 let generation = 0
+export const catalogSessionKey = () => generation
 function publish(next: State, reset = false, signedIn = false) {
   window.clearTimeout(timer)
   const previous = session()?.user.id
@@ -81,10 +83,21 @@ function announce(value: string) {
 }
 
 let queue = Promise.resolve()
-function lock<T>(work: () => Promise<T>): Promise<T> {
-  if (navigator.locks) return navigator.locks.request('resto:auth', work)
-  // Without origin-wide coordination serialize locally and never rotate.
-  const result = queue.then(work)
+const sharedWrites = new Set<Promise<void>>()
+
+function lock<T>(work: () => Promise<T>, shared = false): Promise<T> {
+  if (navigator.locks) return shared
+    ? navigator.locks.request('resto:auth', { mode: 'shared' }, work)
+    : navigator.locks.request('resto:auth', work)
+  // Without Web Locks keep the same reader/exclusive ordering within this tab.
+  if (shared) {
+    const result = queue.then(work)
+    const done = result.then(() => undefined, () => undefined)
+    sharedWrites.add(done)
+    void done.then(() => sharedWrites.delete(done))
+    return result
+  }
+  const result = Promise.all([queue, ...sharedWrites]).then(work)
   queue = result.then(() => undefined, () => undefined)
   return result
 }
@@ -252,6 +265,32 @@ export async function get<T>(path: string, signal: AbortSignal, params?: object)
       if (denied(retryError) && stillCurrent(start) && !signal.aborted) publish(null)
       throw retryError
     }
+  }
+}
+
+// Only the two conditional catalog routes verify the expected cookie owner on the server.
+export async function patchCatalogFlag<T>(
+  path: string, expected_updated_at: string, expected_value: boolean, value: boolean,
+): Promise<T> {
+  const start = generation
+  const owner = session()?.user.id
+  try {
+    return await lock(async () => {
+      check(start)
+      if (!owner || !expected_updated_at) throw invalid()
+      const headers = await csrfHeaders()
+      check(start)
+      const response = await http.patch<T>(path, {
+        expected_user_id: owner, expected_updated_at, expected_value, value,
+      }, { headers })
+      check(start)
+      return response.data
+    }, true)
+  } catch (error) {
+    if (stillCurrent(start) && (denied(error) || error instanceof ApiError && error.code === 'CSRF_FAILED')) {
+      await sync()
+    }
+    throw error
   }
 }
 

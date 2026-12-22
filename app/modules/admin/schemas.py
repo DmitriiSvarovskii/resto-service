@@ -19,10 +19,17 @@ from app.core.validation import Phone, postgres_text
 from app.modules.catalog.schemas import ProductPage as CatalogPage
 from app.modules.localization.schemas import TranslationChanges, TranslationsView
 from app.modules.orders.models import Fulfillment, Status
-from app.modules.orders.schemas import Checkout, HistoryEntry, OrderPage, OrderSummary, OrderView
+from app.modules.orders.schemas import Checkout, HistoryEntry, OrderCounts, OrderPage, OrderView
 from app.modules.orders.transitions import allowed_transitions
 from app.modules.restaurants.hours import Week
-from app.modules.restaurants.schemas import Fee, Latitude, Longitude, PublicRestaurant, PublicSettings, Rupees
+from app.modules.restaurants.schemas import (
+    Fee,
+    Latitude,
+    Longitude,
+    PublicRestaurant,
+    PublicSettings,
+    Rupees,
+)
 from app.modules.restaurants.zones import validate_zone
 
 Name = Annotated[str, Field(min_length=1, max_length=200)]
@@ -76,6 +83,13 @@ class EntryPatch(Patch):
     name: Name | None = None
     sort_order: Number | None = None
     is_active: StrictBool | None = None
+
+
+class CatalogToggle(Input):
+    expected_user_id: UUID
+    expected_updated_at: AwareDatetime
+    expected_value: StrictBool
+    value: StrictBool
 
 
 class CategoryPatch(EntryPatch):
@@ -187,7 +201,9 @@ class SettingsPatch(Patch):
     delivery_areas: list[AreaData] | None = None
     nullable = frozenset({"working_hours", "average_delivery_time_minutes"})
     working_hours: Week | None = None
-    average_delivery_time_minutes: Annotated[int, Field(strict=True, gt=0, le=2147483647)] | None = None
+    average_delivery_time_minutes: (
+        Annotated[int, Field(strict=True, gt=0, le=2147483647)] | None
+    ) = None
     accepting_orders: StrictBool | None = None
     delivery_enabled: StrictBool | None = None
     dine_in_enabled: StrictBool | None = None
@@ -209,11 +225,13 @@ class Entry(BaseModel):
 
 
 class CategoryView(Entry):
+    updated_at: AwareDatetime
     parent_id: UUID | None
     description: str | None
 
 
 class ProductView(Entry):
+    updated_at: AwareDatetime
     category_id: UUID
     description: str | None
     price: Rupees
@@ -272,7 +290,7 @@ class StatusChange(Input):
     reason: str | None = Field(default=None, max_length=500)
 
 
-class AdminSummary(OrderSummary):
+class AdminSummary(OrderCounts):
     customer_name: str
     customer_phone: str
     table_number: str | None

@@ -144,6 +144,7 @@
   "catalog.cancel": "Cancel",
   "catalog.category": "Category",
   "catalog.categorySaved": "Category saved",
+  "catalog.toggleConflict": "This record has changed. Check the current switch position.",
   "catalog.couldNotChangeAvailability": "Could not change availability",
   "catalog.couldNotSaveChanges": "Could not save changes.",
   "catalog.createAMenuCategoryFirst": "Create a menu category first",

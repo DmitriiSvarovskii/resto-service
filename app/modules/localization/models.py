@@ -66,9 +66,7 @@ class CategoryTranslation(Base):
             ["categories.restaurant_id", "categories.id"],
             ondelete="CASCADE",
         ),
-        Index(
-            "ix_category_translations_batch", "restaurant_id", "language_code", "category_id"
-        ),
+        Index("ix_category_translations_batch", "restaurant_id", "language_code", "category_id"),
         CheckConstraint("name ~ '[^[:space:]]'", name="ck_category_translations_name"),
         CheckConstraint(
             "name IS NOT NULL OR description IS NOT NULL", name="ck_category_translations_content"
@@ -95,9 +93,7 @@ class ProductTranslation(Base):
             ["products.restaurant_id", "products.id"],
             ondelete="CASCADE",
         ),
-        Index(
-            "ix_product_translations_batch", "restaurant_id", "language_code", "product_id"
-        ),
+        Index("ix_product_translations_batch", "restaurant_id", "language_code", "product_id"),
         CheckConstraint("name ~ '[^[:space:]]'", name="ck_product_translations_name"),
         CheckConstraint(
             "name IS NOT NULL OR description IS NOT NULL", name="ck_product_translations_content"
@@ -157,9 +153,7 @@ class ModifierTranslation(Base):
             ["modifiers.restaurant_id", "modifiers.id"],
             ondelete="CASCADE",
         ),
-        Index(
-            "ix_modifier_translations_batch", "restaurant_id", "language_code", "modifier_id"
-        ),
+        Index("ix_modifier_translations_batch", "restaurant_id", "language_code", "modifier_id"),
         CheckConstraint("name ~ '[^[:space:]]'", name="ck_modifier_translations_name"),
     )
 

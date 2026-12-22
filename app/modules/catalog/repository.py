@@ -23,9 +23,35 @@ def visible_tree(restaurant_id: UUID) -> CTE:
     )
 
 
-async def categories(session: AsyncSession, restaurant_id: UUID) -> Sequence[Category]:
+async def menu_rows(
+    session: AsyncSession, restaurant_id: UUID
+) -> Sequence[tuple[Category, Product | None]]:
+    # One statement sees the same visible tree for categories and products.
+    tree = visible_tree(restaurant_id)
+    query = (
+        select(Category, Product)
+        .select_from(Category)
+        .join(tree, tree.c.id == Category.id)
+        .outerjoin(
+            Product,
+            and_(
+                Product.restaurant_id == restaurant_id,
+                Product.category_id == Category.id,
+                Product.is_active,
+            ),
+        )
+        .order_by(Category.sort_order, Category.id, Product.sort_order, Product.id)
+    )
+    return (await session.execute(query)).tuples().all()
+
+
+async def categories(
+    session: AsyncSession, restaurant_id: UUID, category_id: UUID | None = None
+) -> Sequence[Category]:
     tree = visible_tree(restaurant_id)
     query = select(Category).join(tree, tree.c.id == Category.id)
+    if category_id is not None:
+        query = query.where(Category.id == category_id)
     return (await session.scalars(query.order_by(Category.sort_order, Category.id))).all()
 
 
@@ -47,7 +73,8 @@ def products(
 
 
 async def count_products(session: AsyncSession, query: Select[tuple[Product]]) -> int:
-    count = select(func.count()).select_from(query.order_by(None).subquery())
+    ids = query.with_only_columns(Product.id, maintain_column_froms=True).order_by(None)
+    count = select(func.count()).select_from(ids.subquery())
     return await session.scalar(count) or 0
 
 
@@ -60,7 +87,11 @@ async def options(
         .join(ModifierGroup, ModifierGroup.id == Link.modifier_group_id)
         .outerjoin(
             Modifier,
-            and_(Modifier.modifier_group_id == ModifierGroup.id, Modifier.is_active),
+            and_(
+                Modifier.restaurant_id == restaurant_id,
+                Modifier.modifier_group_id == ModifierGroup.id,
+                Modifier.is_active,
+            ),
         )
         .where(
             Link.restaurant_id == restaurant_id,
