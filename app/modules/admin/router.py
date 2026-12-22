@@ -3,9 +3,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 
+from fastapi.responses import FileResponse
+
 from app.api.dependencies import Config, Session, get_admin
 from app.core.errors import AppError
-from app.modules.admin import notifications, photos
+from app.modules.admin import broadcasts, notifications, photos
 from app.modules.admin import repository as repo
 from app.modules.admin import schemas as dto
 from app.modules.admin import service
@@ -356,3 +358,46 @@ async def notifications_test(
     data: notifications.TestMessage, session: Session, current: Locked, config: Config
 ) -> None:
     await notifications.diagnostic(session, current.id, data, config)
+
+
+@router.get("/broadcasts")
+async def broadcast_list(session: Session, current: Current) -> dict[str, object]:
+    return await broadcasts.overview(session, current)
+
+
+@router.get("/broadcasts/history")
+async def broadcast_history(
+    session: Session, current: Current, page: Annotated[int, Query(ge=0, le=1000000)] = 0,
+) -> list[dict[str, object]]:
+    return await broadcasts.history(session, current.id, page)
+
+
+@router.get("/broadcasts/{uid}/photo")
+async def broadcast_photo(uid: UUID, session: Session, current: Current, config: Config) -> FileResponse:
+    row = await broadcasts.find(session, current.id, uid)
+    path = broadcasts.image_path(config.media_root, row)
+    if not path.is_file():
+        raise AppError(404, "BROADCAST_MISSING", "Фотография недоступна")
+    return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "private, no-store"})
+
+
+@router.put("/broadcasts/{uid}", status_code=204, response_model=None)
+async def save_broadcast(
+    uid: UUID, data: broadcasts.Draft, session: Session, current: Locked, actor: Admin, config: Config,
+) -> None:
+    await broadcasts.save(session, current.id, uid, actor.id, config.media_root, data)
+
+
+@router.delete("/broadcasts/{uid}", status_code=204, response_model=None)
+async def delete_broadcast(
+    uid: UUID, revision: int, session: Session, current: Locked, config: Config,
+) -> None:
+    await broadcasts.remove(session, current.id, uid, revision, config.media_root)
+
+
+@router.post("/broadcasts/{uid}/send", status_code=202)
+async def send_broadcast(
+    uid: UUID, data: broadcasts.Manual, session: Session, current: Locked,
+) -> dict[str, bool]:
+    await broadcasts.manual(session, current.id, uid, data)
+    return {"queued": True}

@@ -228,7 +228,46 @@ class OrderStatusHistory(Base):
     order_id: Mapped[UUID]
     previous_status: Mapped[str | None] = mapped_column(String(32))
     new_status: Mapped[str] = mapped_column(String(32))
+    actor_telegram_id: Mapped[int | None] = mapped_column(BigInteger)
+    actor_telegram_name: Mapped[str | None] = mapped_column(String(100))
     actor_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     source: Mapped[str] = mapped_column(String(16))
     comment: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TelegramDelivery(Base):
+    __tablename__ = "telegram_deliveries"
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id", "order_id"], ["orders.restaurant_id", "orders.id"]),
+        UniqueConstraint("order_id", "chat_id", name="uq_order_chat"),
+        Index("ix_telegram_due", "due", postgresql_where=text("due IS NOT NULL")),
+        Index("ix_telegram_prompt", "bot_id", "chat_id", "prompt_id",
+              postgresql_where=text("prompt_id IS NOT NULL")),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID]
+    order_id: Mapped[UUID]
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    bot_id: Mapped[int | None] = mapped_column(BigInteger)
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
+    due: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(default=0)
+    generation: Mapped[int] = mapped_column(default=0)
+    failure: Mapped[str | None] = mapped_column(String(32))
+    opened: Mapped[bool] = mapped_column(default=False)
+    page: Mapped[int] = mapped_column(default=0)
+    prompt_id: Mapped[int | None] = mapped_column(BigInteger)
+    prompt_actor: Mapped[int | None] = mapped_column(BigInteger)
+    prompt_target: Mapped[str | None] = mapped_column(String(32))
+    prompt_status: Mapped[str | None] = mapped_column(String(32))
+    prompt_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TelegramCursor(Base):
+    __tablename__ = "telegram_cursors"
+
+    bot_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    offset_id: Mapped[int]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

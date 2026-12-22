@@ -148,6 +148,15 @@ for _logger in ("httpx", "httpcore.connection", "httpcore.http11", "httpcore.htt
     logging.getLogger(_logger).addFilter(TelegramFilter())
 
 
+def stored_token(row: NotificationSettings, config: Settings) -> str:
+    if not row.token_ciphertext:
+        raise AppError(422, "BOT_TOKEN", "Укажите токен бота")
+    try:
+        return checked(SecretStr(cipher(config).decrypt(row.token_ciphertext).decode()))
+    except (InvalidToken, UnicodeError):
+        raise AppError(409, "BOT_KEY", "Не удалось прочитать токен") from None
+
+
 async def diagnostic(session: AsyncSession, restaurant_id: UUID, data: Probe | TestMessage,
                      config: Settings) -> None:
     row = await load(session, restaurant_id, data.revision)
@@ -167,13 +176,8 @@ async def diagnostic(session: AsyncSession, restaurant_id: UUID, data: Probe | T
         }
     if isinstance(data, Probe) and data.token is not None:
         token = checked(data.token)
-    elif row.token_ciphertext:
-        try:
-            token = checked(SecretStr(cipher(config).decrypt(row.token_ciphertext).decode()))
-        except (InvalidToken, UnicodeError):
-            raise AppError(409, "BOT_KEY", "Не удалось прочитать токен") from None
     else:
-        raise AppError(422, "BOT_TOKEN", "Укажите токен бота")
+        token = stored_token(row, config)
     # Release restaurant and session locks before external I/O.
     await session.commit()
     scope = _private.set(True)

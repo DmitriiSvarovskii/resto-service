@@ -9,7 +9,7 @@ from app.modules.cart import repository as carts
 from app.modules.cart import service as cart_service
 from app.modules.cart.schemas import CartView
 from app.modules.localization.request import requested
-from app.modules.orders import repository
+from app.modules.orders import outbox, repository
 from app.modules.orders.models import (
     Fulfillment,
     Order,
@@ -177,6 +177,7 @@ async def checkout(
         )
     )
     await session.flush()
+    await outbox.enqueue(session, order)
     await carts.clear(session, cart)
     cart.version += 1
     cart.updated_at = now

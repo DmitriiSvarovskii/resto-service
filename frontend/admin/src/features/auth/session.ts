@@ -290,6 +290,16 @@ async function authorized<T>(send: (headers: Record<string, string>) => Promise<
 }
 
 // Diagnostics have no create/reconciliation semantics and must never be replayed.
+export function broadcastAction(id: string, revision: number, requestId?: string) {
+  return authorized(async headers => {
+    if (requestId) {
+      await http.post('/broadcasts/' + id + '/send', { revision, request_id: requestId }, { headers })
+    } else {
+      await http.delete('/broadcasts/' + id, { params: { revision }, headers })
+    }
+  })
+}
+
 export function notificationAction(action: 'check' | 'test', body: object) {
   return authorized(async headers => {
     await http.post('/notifications/' + action, body, { headers })

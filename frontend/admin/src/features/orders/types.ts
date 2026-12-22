@@ -63,5 +63,7 @@ export interface HistoryEntry {
   created_at: string
   source: 'SYSTEM' | 'CUSTOMER' | 'ADMIN'
   actor_user_id: string | null
+  actor_telegram_id?: number | null
+  actor_telegram_name?: string | null
   comment: string | null
 }

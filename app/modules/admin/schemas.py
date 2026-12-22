@@ -294,6 +294,8 @@ class AdminEvent(HistoryEntry):
     model_config = ConfigDict(from_attributes=True)
 
     actor_user_id: UUID | None
+    actor_telegram_id: int | None = None
+    actor_telegram_name: str | None = None
 
 
 class AdminHistory(BaseModel):

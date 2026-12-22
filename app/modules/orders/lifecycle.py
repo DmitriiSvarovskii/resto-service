@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.modules.admin_auth.repository import recheck
 from app.modules.cart import repository as carts
-from app.modules.orders import repository, transitions
-from app.modules.orders.models import Fulfillment, OrderStatusHistory, Status
+from app.modules.orders import outbox, repository, transitions
+from app.modules.orders.models import Fulfillment, Order, OrderStatusHistory, Status
 from app.modules.orders.schemas import History, HistoryEntry, OrderPage, OrderView
 from app.modules.users.models import User
 from app.modules.users.service import active, require_admin
@@ -38,6 +38,18 @@ async def change_status(
     if admin:
         require_admin(actor)
         await recheck(session, actor.id)
+    await apply_transition(session, order, target, admin=admin, actor_id=actor.id, comment=comment)
+    result = await repository.find(session, restaurant.id, order.user_id, order_id=order.id)
+    assert result is not None
+    return OrderView.model_validate(result)
+
+
+async def apply_transition(
+    session: AsyncSession, order: Order, target: Status, *, admin: bool,
+    actor_id: UUID | None, comment: str | None,
+    telegram_id: int | None = None, telegram_name: str | None = None,
+) -> None:
+    """Caller must authorize the actor and lock the scoped order before applying a change."""
     reason = (comment or "").strip() or None
     if reason and len(reason) > 500:
         raise AppError(422, "VALIDATION_ERROR", "Комментарий длиннее 500 символов")
@@ -61,9 +73,11 @@ async def change_status(
         order.rejection_reason = reason
     session.add(
         OrderStatusHistory(
-            restaurant_id=restaurant.id,
+            restaurant_id=order.restaurant_id,
             order_id=order.id,
-            actor_user_id=actor.id,
+            actor_user_id=actor_id,
+            actor_telegram_id=telegram_id,
+            actor_telegram_name=telegram_name,
             source="ADMIN" if admin else "CUSTOMER",
             previous_status=previous,
             new_status=target,
@@ -72,9 +86,7 @@ async def change_status(
         )
     )
     await session.flush()
-    result = await repository.find(session, restaurant.id, order.user_id, order_id=order.id)
-    assert result is not None
-    return OrderView.model_validate(result)
+    await outbox.refresh(session, order)
 
 
 async def history(session: AsyncSession, user_id: UUID, order_id: UUID) -> History:

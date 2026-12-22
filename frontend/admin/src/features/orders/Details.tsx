@@ -35,6 +35,7 @@ function History({ id, zone }: { id: string; zone: string | undefined }) {
             <Badge status={entry.new_status} />
           </div>
           <p>{date(entry.created_at, zone)} · {tr(sources[entry.source])}</p>
+          {entry.actor_telegram_id && <p>Telegram · {entry.actor_telegram_name} · ID {entry.actor_telegram_id}</p>}
           {entry.actor_user_id && <p>ID · {entry.actor_user_id}</p>}
           {entry.comment && <div>{entry.comment}</div>}
         </li>)}</ol>

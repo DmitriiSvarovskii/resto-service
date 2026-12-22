@@ -1,0 +1,22 @@
+[Unit]
+Description=Resto Service Telegram order worker
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=resto-service
+WorkingDirectory=/opt/resto-service
+Environment=APP_ENV=production
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/resto-service/.venv/bin/python -m app.telegram.worker
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

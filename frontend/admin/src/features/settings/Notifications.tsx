@@ -6,6 +6,8 @@ import { Button, Input, Switch } from '@/components/ui'
 import { get, notificationAction, write } from '@/features/auth/session'
 import { discard, useDraft } from '@/hooks/useDraft'
 import i18n, { renderMessage, tr, type Key } from '@/i18n'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Broadcasts } from './Broadcasts'
 import './notifications.css'
 
 type Admin = { name: string; telegram_id: string; active: boolean; personal_notifications: boolean; manage_orders: boolean }
@@ -27,6 +29,20 @@ function Panel({ title, children, add }: { title: Key; children: ReactNode; add?
 }
 
 export default function Notifications() {
+  const [params] = useSearchParams()
+  const broadcasts = params.get('tab') === 'broadcasts'
+  return <>
+    <div className="bot-actions broadcast-tabs">
+      <Link className={broadcasts ? 'button outline-btn' : 'button'} to="/notifications"
+        aria-current={!broadcasts ? 'page' : undefined}>{tr('broadcast.settings')}</Link>
+      <Link className={broadcasts ? 'button' : 'button outline-btn'} to="/notifications?tab=broadcasts"
+        aria-current={broadcasts ? 'page' : undefined}>{tr('broadcast.title')}</Link>
+    </div>
+    {broadcasts ? <Broadcasts /> : <BotSettings />}
+  </>
+}
+
+function BotSettings() {
   const cache = useQueryClient()
   const query = useQuery({ queryKey, queryFn: ({ signal }) => get<Config>(path, signal) })
   const [draft, setDraft] = useState<Config>()

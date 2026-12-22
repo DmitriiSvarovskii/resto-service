@@ -217,3 +217,11 @@ Editor использует локальный blob URL до сохранени�
 ## Уведомления
 
 Маршрут /notifications загружается через lazy. GET хранится в TanStack Query. Токен остаётся в локальном состоянии формы до сохранения или сброса. PUT передаёт версию черновика, диагностика проходит через authorized без повтора POST.
+
+## Telegram · история
+
+Административная история использует дополнительные nullable actor_telegram_id и actor_telegram_name из GET /admin/orders/{id}/history. Клиентская схема не расширяется.
+
+## Уведомления · Рассылки
+
+/notifications?tab=broadcasts использует отдельный редактор с защитой черновика. В /api/v1/admin доступны GET /broadcasts, GET /broadcasts/history?page=0 (по 25 записей), PUT /broadcasts/{uuid} (создание с revision=0, обновление с текущей версией), DELETE /broadcasts/{uuid}?revision=N, POST /broadcasts/{uuid}/send (revision, request_id) и GET /broadcasts/{uuid}/photo. Общая загрузка через POST /product-photos. Время HH:MM, weekdays от 0 (понедельник) до 6, groups содержит строки Chat ID. Обновление списка и истории каждые 15 секунд не изменяет открытый черновик.

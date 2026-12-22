@@ -8,7 +8,7 @@ import struct
 from io import BytesIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile, SpooledTemporaryFile
-from typing import BinaryIO
+from typing import BinaryIO, Literal
 from uuid import UUID, uuid4
 
 from anyio import to_thread
@@ -113,9 +113,10 @@ async def upload(request: Request, rid: UUID, actor: UUID) -> UUID:
             raise AppError(503, "PHOTO_STORAGE", "Ошибка хранилища фотографий") from exc
 
 
-def publish(root: Path, rid: UUID, actor: UUID, product: UUID, token: UUID) -> str:
+def publish(root: Path, rid: UUID, actor: UUID, product: UUID, token: UUID,
+            folder: Literal["products", "broadcasts"] = "products") -> str:
     source = pending(root, rid, actor, token)
-    relative = f"products/{rid}/{product}/{uuid4().hex}.webp"
+    relative = f"{folder}/{rid}/{product}/{uuid4().hex}.webp"
     target = checked(root, relative)
     # Set setgid before creating each child, even with a restrictive service umask.
     directory = root

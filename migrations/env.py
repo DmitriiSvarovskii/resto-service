@@ -6,6 +6,7 @@ from sqlalchemy.engine import Connection
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.session import build_engine
+from app.modules.admin import broadcast_models  # noqa: F401
 from app.modules.admin_auth import models as admin_models  # noqa: F401
 from app.modules.cart import models as cart_models  # noqa: F401
 from app.modules.catalog import models as catalog_models  # noqa: F401
