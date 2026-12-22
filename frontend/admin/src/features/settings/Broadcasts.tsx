@@ -10,9 +10,9 @@ import { locale, num, renderMessage, tr, type Key } from '@/i18n'
 type Result = { at: string; state: string }
 type Campaign = {
   id: string; revision: number; name: string; body: string; groups: string[]; active: boolean
-  weekdays: number[]; send_time: string; photo: boolean; next?: string; last?: Result
+  menu_button: boolean; weekdays: number[]; send_time: string; photo: boolean; next?: string; last?: Result
 }
-type Overview = { timezone: string; enabled: boolean; groups: Record<string, string>; items: Campaign[] }
+type Overview = { menu_label: string; menu_url: string | null; timezone: string; enabled: boolean; groups: Record<string, string>; items: Campaign[] }
 type Entry = Result & {
   id: string; name: string; recipient: string; chat: string; manual: boolean; failure?: string; attempts: number
 }
@@ -54,7 +54,7 @@ export function Broadcasts() {
     return () => URL.revokeObjectURL(object)
   }, [file])
   if (!query.data) return <State error={query.error} retry={() => query.refetch()} />
-  const { timezone, groups, enabled, items } = query.data
+  const { timezone, groups, enabled, items, menu_url } = query.data
   const date = (value?: string) => value ? new Intl.DateTimeFormat(locale(), {
     timeZone: timezone, dateStyle: 'medium', timeStyle: 'short',
   }).format(new Date(value)) : '—'
@@ -86,6 +86,10 @@ export function Broadcasts() {
   }
   function save(item: Campaign) {
     const { name, body, groups: ids, weekdays, active, send_time, revision } = item
+    if (item.menu_button && !menu_url) {
+      setNotice({ error: true, text: 'errors.BOT_MENU_REQUIRED' })
+      return
+    }
     if (!name.trim() || !body.trim() || !send_time || !weekdays.length || !ids.length
         || (ids.some(id => !groups[id]) && (active || !revision || !!draft))
         || [...body].length > (file || item.photo ? 1024 : 4096)) {
@@ -94,6 +98,7 @@ export function Broadcasts() {
     }
     void run(() => write<void>('put', path + '/' + item.id, {
       name, body, groups: ids, weekdays, active, send_time, revision,
+      menu_button: item.menu_button,
       remove_photo: !item.photo && !file,
     }, undefined, file), 'broadcast.saved')
   }
@@ -113,7 +118,7 @@ export function Broadcasts() {
     <section className="panel">
       <div className="panel-head"><h2>{tr('broadcast.title')} · {timezone}</h2>
         {!draft && <Button disabled={busy} onClick={() => edit({
-          id: crypto.randomUUID(), revision: 0, name: '', body: '', photo: false,
+          id: crypto.randomUUID(), revision: 0, name: '', body: '', photo: false, menu_button: false,
           groups: [], weekdays: week, send_time: '', active: false,
         })}>{tr('broadcast.create')}</Button>}
       </div>
@@ -166,6 +171,10 @@ export function Broadcasts() {
                 {weekday(day)}</label>)}</div>
             </div>
           </div>
+          <label className="bot-toggle"><Switch type="button" checked={draft.menu_button}
+            disabled={!menu_url && !draft.menu_button} aria-label={tr('broadcast.menuButton')}
+            onCheckedChange={menu_button => setDraft({ ...draft, menu_button })} />{tr('broadcast.menuButton')}</label>
+          {!menu_url && <p>{tr('errors.BOT_MENU_REQUIRED')}</p>}
           <label className="bot-toggle"><Switch type="button" checked={draft.active}
             onCheckedChange={active => setDraft({ ...draft, active })} />{tr('broadcast.active')}</label>
           <p>{tr('broadcast.hold')}</p>
@@ -205,6 +214,9 @@ export function Broadcasts() {
       <div className="details broadcast-preview">
         {(photo || image(preview)) && <img src={photo || image(preview)} alt={tr('broadcast.photo')} />}
         <p>{preview.body}</p>
+        {preview.menu_button && menu_url && <a className="button" href={menu_url} target="_blank" rel="noopener noreferrer">
+          {query.data.menu_label}
+        </a>}
       </div>
     </Modal>}
     <section className="panel">

@@ -1,0 +1,6 @@
+.staff-order .receiving a { color:var(--accent); text-decoration:underline; text-underline-offset:3px }
+.staff-actions { display:grid; gap:4px }
+.staff-actions > button:not(.action) { min-height:44px; color:var(--danger); font-weight:600 }
+.staff-actions > button:disabled:not(.action) { color:var(--muted) }
+.staff-order .timeline p { white-space:pre-wrap; margin-top:4px }
+.staff-order .sheet textarea { font-size:16px; width:100% }

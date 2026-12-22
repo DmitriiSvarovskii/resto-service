@@ -75,8 +75,6 @@ async def apply_transition(
     if target == Status.CANCELLED:
         order.cancelled_at = now
         order.cancellation_reason = reason
-    elif target == Status.REJECTED:
-        order.rejection_reason = reason
     session.add(
         OrderStatusHistory(
             restaurant_id=order.restaurant_id,

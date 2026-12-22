@@ -25,6 +25,11 @@ class AccessToken(BaseModel):
 
 
 def verify_telegram(raw: str, config: Settings) -> TelegramUser:
+    return verify_launch(raw, config)[0]
+
+
+def verify_launch(raw: str, config: Settings) -> tuple[TelegramUser, str | None]:
+    """The client Mini App owner signs initData, even if another bot sent the link."""
     try:
         pairs = parse_qsl(
             raw, keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=64
@@ -47,7 +52,7 @@ def verify_telegram(raw: str, config: Settings) -> TelegramUser:
         age = int(time.time()) - int(date)
         if not 0 <= age <= config.telegram_init_data_max_age_seconds:
             raise ValueError
-        return TelegramUser.model_validate_json(fields["user"])
+        return TelegramUser.model_validate_json(fields["user"]), fields.get("start_param")
     except (KeyError, ValueError, TypeError):
         raise AppError(401, "INVALID_TELEGRAM_AUTH", "Ошибка авторизации Telegram") from None
 

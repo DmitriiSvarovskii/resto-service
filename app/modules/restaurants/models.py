@@ -137,6 +137,9 @@ class AreaTranslation(Base):
     name: Mapped[str] = mapped_column(String(200))
 
 
+DEFAULT_WELCOME = "Привет, я помощник ресторана"
+
+
 class NotificationSettings(Base):
     __tablename__ = "notification_settings"
 
@@ -145,6 +148,8 @@ class NotificationSettings(Base):
     )
     revision: Mapped[int]
     enabled: Mapped[bool]
+    welcome_message: Mapped[str] = mapped_column(String(4096), server_default=DEFAULT_WELCOME)
+    menu_url: Mapped[str | None] = mapped_column(String(128))
     token_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     administrators: Mapped[list[dict[str, object]]] = mapped_column(JSONB)
     groups: Mapped[list[dict[str, object]]] = mapped_column(JSONB)

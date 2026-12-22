@@ -21,7 +21,6 @@ from app.telegram.delivery import Sessions
 
 logger = logging.getLogger(__name__)
 CALLBACK = re.compile(r"o:([0-9a-f]{32}):([A-Z]):(open|[A-Z]|[0-9]{1,6})")
-REASONS = {Status.CANCELLED, Status.REJECTED}
 
 
 @dataclass(frozen=True)
@@ -53,6 +52,10 @@ async def handle(
     settings = await load(session, restaurant.id)
     if not settings.enabled or settings.token_ciphertext != ciphertext:
         return None
+    if start:
+        if message.chat.type != "private" or chat != actor.id:
+            return None
+        return Response(settings.welcome_message)
     ru = restaurant.default_language_code == "ru"
     denied = Response("Нет доступа" if ru else "Access denied")
     stale = Response(
@@ -62,16 +65,6 @@ async def handle(
         (a for a in settings.administrators if a["active"] and a["telegram_id"] == str(actor.id)),
         None,
     )
-    if start:
-        if chat != actor.id:
-            return None
-        if not admin:
-            return denied
-        return Response(
-            "Бот подключён. Открывайте заказы из уведомлений."
-            if ru
-            else "Bot connected. Open orders from notifications."
-        )
     if not admin or chat not in recipients(settings):
         return denied if callback else None
     if chat > 0 and chat != actor.id:
@@ -111,13 +104,14 @@ async def handle(
     status = Status(order.status)
     reason = None
     if callback:
-        if action == "open" or action.isdigit() or CODES.get(expected) != status:
+        retired = CODES.get(action) == Status.REJECTED
+        if retired or action == "open" or action.isdigit() or CODES.get(expected) != status:
             job.opened = job.opened or manager
             job.page = int(action) if action.isdigit() and CODES.get(expected) == status else 0
             job.generation += 1
             job.attempts = 0
             job.due = now_utc()
-            if CODES.get(expected) != status:
+            if retired or CODES.get(expected) != status:
                 return stale
             return Response("Обновляю заказ" if ru else "Refreshing order")
         target = CODES.get(action)
@@ -125,20 +119,21 @@ async def handle(
             status, Fulfillment(order.fulfillment_type)
         ):
             return stale
-        if target in REASONS:
+        if target == Status.CANCELLED:
             text = (
                 f"Заказ №{order.order_number}. Ответьте на это сообщение причиной "
-                f"{'отмены' if target == Status.CANCELLED else 'отклонения'} (1–500 символов)."
+                "отмены (1–500 символов)."
                 if ru
-                else f"Order #{order.order_number}. Reply with the reason for "
-                f"{'cancellation' if target == Status.CANCELLED else 'rejection'}"
-                " (1–500 characters)."
+                else f"Order #{order.order_number}. Reply with the reason for cancellation "
+                "(1–500 characters)."
             )
             return Response(text, (job.id, chat, message.message_id, actor.id, status, target))
     else:
         if not job.prompt_until or job.prompt_until <= now_utc() or job.prompt_status != status:
             return stale
-        target = Status(job.prompt_target)
+        if job.prompt_target != Status.CANCELLED:
+            return stale
+        target = Status.CANCELLED
         reason = (message.text or "").strip()
         if not 1 <= len(reason) <= 500 or "\x00" in reason or reason.startswith("/"):
             return Response(
@@ -201,6 +196,6 @@ async def process(db: Sessions, bot: Bot, update: Update, ciphertext: bytes) -> 
                         job.prompt_target = target
                         job.prompt_until = now_utc() + timedelta(minutes=10)
             elif response and update.message:
-                await bot.send_message(update.message.chat.id, response.text)
+                await bot.send_message(update.message.chat.id, response.text, parse_mode=None)
     except Exception:
         logger.warning("Telegram acknowledgement unavailable")

@@ -35,8 +35,8 @@ function History({ id, zone, status }: { id: string; zone: string | undefined; s
             <Badge status={entry.new_status} />
           </div>
           <p>{date(entry.created_at, zone)} · {tr(sources[entry.source])}</p>
-          {entry.actor_telegram_id && <p>Telegram · {entry.actor_telegram_name} · ID {entry.actor_telegram_id}</p>}
-          {entry.actor_user_id && <p>ID · {entry.actor_user_id}</p>}
+          {entry.actor_telegram_name ? <p>Telegram · {entry.actor_telegram_name}</p>
+            : entry.actor_name && <p>{entry.actor_name}</p>}
           {entry.comment && <div>{entry.comment}</div>}
         </li>)}</ol>
     </>}
@@ -50,7 +50,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
   const client = useQueryClient()
   const [guard] = useState(exclusive)
   const [busy, setBusy] = useState(false)
-  const [target, setTarget] = useState<'CANCELLED' | 'REJECTED'>()
+  const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState('')
   const [notice, notify] = useState<{ text: string; error: boolean }>()
   const { data, error, refetch } = useQuery<Detail>({
@@ -61,8 +61,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
   })
   useDraft(!!reason, busy)
   const available = readOnly ? [] : actions(data?.allowed_transitions ?? [])
-  const cancelling = target === 'CANCELLED'
-  const permitted = available.some(action => action.status === target)
+  const permitted = available.some(action => action.status === 'CANCELLED')
   const message = notice && <div className={'notice ' + (notice.error ? 'danger' : 'success')}
     role={notice.error ? 'alert' : 'status'}>{renderMessage(notice.text)}</div>
 
@@ -83,7 +82,7 @@ export function OrderDetails({ order, close, readOnly = false }: {
         verify()
         client.setQueriesData({ queryKey: ['order', order.id], exact: true }, updated)
         confirmed = updated
-        setTarget(undefined)
+        setCancelling(false)
         setReason('')
         notify({ text: msg('orders.updated', { status: updated.status }), error: false })
       } catch (err) {
@@ -105,33 +104,40 @@ export function OrderDetails({ order, close, readOnly = false }: {
         </button>}
         {available.length > 0 && <div className="flex flex-wrap gap-2">
           {available.map(({ status, label }) => <Button key={status} disabled={busy || !!error}
-            className={status === 'REJECTED' || status === 'CANCELLED' ? 'outline-btn reject' : ''}
+            className={status === 'CANCELLED' ? 'outline-btn reject' : ''}
             onClick={() => {
-              if (status === 'REJECTED' || status === 'CANCELLED') { notify(undefined); setTarget(status) }
+              if (status === 'CANCELLED') { notify(undefined); setCancelling(true) }
               else void change(status)
             }}>{label}</Button>)}
         </div>}
-        {target && <Modal title={tr(cancelling ? 'orders.cancelQuestion' : 'orders.rejectOrder')} close={() => {
-          if (!busy && discard(!!reason)) { setTarget(undefined); setReason(''); notify(undefined) }
+        {cancelling && <Modal title={tr('orders.cancelQuestion')} close={() => {
+          if (!busy && discard(!!reason)) { setCancelling(false); setReason(''); notify(undefined) }
         }}>
-          <form className="details" onSubmit={event => { event.preventDefault(); void change(target) }}>
-            <label htmlFor="reason">{tr(cancelling ? 'orders.cancelPrompt' : 'orders.reasonForRejectionUpTo500')}</label>
+          <form className="details" onSubmit={event => { event.preventDefault(); void change('CANCELLED') }}>
+            <label htmlFor="reason">{tr('orders.cancelPrompt')}</label>
             <textarea className="field" id="reason" required disabled={busy || !permitted} value={reason}
               onChange={event => setReason(event.target.value)} />
             {message}
             {error && <p role="alert">{tr('orders.couldNotVerifyTheStatusClose')}</p>}
-            {!permitted && <p role="alert">{tr(cancelling ? 'orders.cancelUnavailable' : 'orders.theStatusHasChangedThisOrder')}</p>}
+            {!permitted && <p role="alert">{tr('orders.cancelUnavailable')}</p>}
             <Button className="confirm-reject" disabled={busy || !!error || !permitted || !reason.trim()}>
-              {tr(cancelling ? 'orders.confirmCancellation' : 'orders.confirmRejection')}
+              {tr('orders.confirmCancellation')}
             </Button>
           </form>
         </Modal>}
         <div><h3>{data.customer_name}</h3>{data.customer_phone}</div>
         <div><h3>{tr(methods[data.fulfillment_type])}</h3>
-          {data.fulfillment_type === 'DELIVERY' ? data.delivery_address : data.table_number && tr('orders.table', { value: data.table_number })}
+          {data.fulfillment_type === 'DELIVERY'
+            ? data.delivery_address && data.delivery_latitude != null && data.delivery_longitude != null
+              ? <a className="link" target="_blank" rel="noopener noreferrer"
+                  href={'https://www.google.com/maps/search/?api=1&query=' +
+                    encodeURIComponent(data.delivery_latitude + ',' + data.delivery_longitude)}>
+                  {data.delivery_address}
+                </a>
+              : data.delivery_address
+            : data.table_number && tr('orders.table', { value: data.table_number })}
           {data.delivery_area_name && <p>{tr('area.label')} · {data.delivery_area_name}</p>}
-          {data.delivery_latitude != null && data.delivery_longitude != null &&
-            <p>{data.delivery_latitude}, {data.delivery_longitude}</p>}</div>
+        </div>
         <p>{tr('orders.updatedLabel')} {date(data.updated_at, zone)}
           {data.can_cancel && tr('orders.customerCanCancelUntil', { value: date(data.cancellation_deadline_at, zone) })}
           {data.cancelled_at && tr('orders.cancelled', { value: date(data.cancelled_at, zone) })}</p>

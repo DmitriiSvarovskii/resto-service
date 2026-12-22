@@ -172,6 +172,17 @@ function Card({ block, restaurant, draft, change, content }: {
   </section>
 }
 
+export function DeliverySettings() {
+  const { data, error, refetch } = useRestaurant()
+  const [draft, setDraft] = useState<Draft>()
+  useDraft(!!draft)
+  if (!data) return <State error={error} retry={refetch} />
+  return <>
+    {error && <button className="link" role="alert" onClick={() => refetch()}>{tr('settings.couldNotRefreshSettingsRetry')}</button>}
+    <Card block="delivery" restaurant={data} draft={draft} change={setDraft} />
+  </>
+}
+
 export function RestaurantSettings() {
   const { data, error, refetch } = useRestaurant()
   const [drafts, setDrafts] = useState<Partial<Record<Block, Draft>>>({})
@@ -183,14 +194,13 @@ export function RestaurantSettings() {
   useDraft(dirty, busy)
 
   if (!data) return <State error={error} retry={refetch} />
-  const card = (block: Block) => <Card content={block === 'info' ? content : undefined} block={block} restaurant={data} draft={drafts[block]}
+  const card = (block: Exclude<Block, 'delivery'>) => <Card content={block === 'info' ? content : undefined} block={block} restaurant={data} draft={drafts[block]}
     change={draft => setDrafts(previous => ({ ...previous, [block]: draft }))} />
   return <div className="settings-grid">
     {error && <button className="link" role="alert" onClick={() => refetch()}>{tr('settings.couldNotRefreshSettingsRetry')}</button>}
     {card('info')}
     <Languages draft={languageDraft} change={setLanguageDraft} busy={busy} pending={pending} />
     <Controls restaurant={data} />
-    {card('delivery')}
     {card('hours')}
     {card('cancellation')}
     {card('cart')}

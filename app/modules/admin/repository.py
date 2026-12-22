@@ -12,6 +12,7 @@ from app.modules.catalog.models import ProductModifierGroup as Link
 from app.modules.catalog.repository import count_products
 from app.modules.orders.models import ACTIVE_STATUSES, Order, OrderItem, OrderStatusHistory
 from app.modules.orders.repository import order_rows
+from app.modules.users.models import User
 
 
 async def entry[T: (Category, Product, ModifierGroup, Modifier)](
@@ -142,12 +143,17 @@ async def orders(session: AsyncSession, rid: UUID, params: dto.OrderQuery) -> dt
     )
 
 
-async def order(session: AsyncSession, rid: UUID, uid: UUID) -> Order:
+async def order(
+    session: AsyncSession, rid: UUID, uid: UUID, *, shared_lock: bool = False
+) -> Order:
     query = (
         select(Order)
         .where(Order.restaurant_id == rid, Order.id == uid)
         .options(selectinload(Order.items).selectinload(OrderItem.modifiers))
     )
+    if shared_lock:
+        # Keep status and history consistent across the staff detail queries.
+        query = query.with_for_update(read=True, of=Order)
     row = await session.scalar(query)
     if row is None:
         raise AppError(404, "ORDER_NOT_FOUND", "Заказ не найден")
@@ -157,11 +163,16 @@ async def order(session: AsyncSession, rid: UUID, uid: UUID) -> Order:
 async def history(session: AsyncSession, rid: UUID, uid: UUID) -> dto.AdminHistory:
     event = OrderStatusHistory
     query = (
-        select(event)
+        select(event, User.first_name, User.last_name)
+        .outerjoin(User, (User.id == event.actor_user_id) & (event.source == "ADMIN"))
         .where(event.restaurant_id == rid, event.order_id == uid)
         .order_by(event.created_at, event.id)
     )
-    rows = list(await session.scalars(query))
-    if not rows:
+    items: list[dto.AdminEvent] = []
+    for row, first, last in await session.execute(query):
+        item = dto.AdminEvent.model_validate(row)
+        item.actor_name = " ".join(part for part in (first, last) if part).strip() or None
+        items.append(item)
+    if not items:
         raise AppError(404, "ORDER_NOT_FOUND", "Заказ не найден")
-    return dto.AdminHistory(items=[dto.AdminEvent.model_validate(row) for row in rows])
+    return dto.AdminHistory(items=items)

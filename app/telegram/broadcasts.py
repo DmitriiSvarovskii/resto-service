@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
-from aiogram.types import BufferedInputFile
+from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from PIL import Image
 from sqlalchemy import select, update
@@ -20,6 +20,7 @@ from app.core.errors import AppError
 from app.modules.admin.broadcast_models import Broadcast
 from app.modules.admin.broadcast_models import BroadcastDelivery as Job
 from app.modules.admin.broadcasts import add_deliveries, image_path
+from app.modules.admin.notifications import menu_label
 from app.modules.orders.transitions import now_utc
 from app.modules.restaurants.models import NotificationSettings, Restaurant, RestaurantSettings
 from app.telegram.delivery import LIMIT, BotSettings, Sessions, due_job, lease, retry_delay
@@ -95,11 +96,19 @@ class Photos:
         self.ids: OrderedDict[Path, str] = OrderedDict()
         self.images: OrderedDict[Path, bytes] = OrderedDict()
 
-    async def send(self, bot: Bot, chat: int, path: Path, body: str) -> None:
+    async def send(
+        self,
+        bot: Bot,
+        chat: int,
+        path: Path,
+        body: str,
+        markup: InlineKeyboardMarkup | None = None,
+    ) -> None:
         if path in self.ids:
             try:
                 await bot.send_photo(
-                    chat, self.ids[path], caption=body, parse_mode=None, request_timeout=22
+                    chat, self.ids[path], caption=body, parse_mode=None,
+                    reply_markup=markup, request_timeout=22,
                 )
                 self.ids.move_to_end(path)
                 return
@@ -130,6 +139,7 @@ class Photos:
             chat,
             BufferedInputFile(image, filename="photo.jpg"),
             caption=body,
+            reply_markup=markup,
             parse_mode=None,
             request_timeout=22,
         )
@@ -148,7 +158,14 @@ async def dispatch(
         if not selected:
             return False
         job, audience = selected
-        row = await session.get(Broadcast, job.broadcast_id)
+        campaign = (await session.execute(
+            select(Broadcast, NotificationSettings.menu_url, Restaurant.default_language_code)
+            .select_from(Broadcast)
+            .join(Restaurant, Restaurant.id == Broadcast.restaurant_id)
+            .join(NotificationSettings, NotificationSettings.restaurant_id == Restaurant.id)
+            .where(Broadcast.id == job.broadcast_id, Broadcast.restaurant_id == job.restaurant_id)
+        )).one_or_none()
+        row, menu_url, language = campaign if campaign else (None, None, None)
         manual = job.run.startswith("m:")
         if (
             not row
@@ -161,13 +178,15 @@ async def dispatch(
             job.failure = "recipient"
         elif now - job.created_at >= MAX_AGE:
             job.failure = "expired"
+        elif row.menu_button and not menu_url:
+            job.failure = "menu"
         elif job.attempts >= LIMIT:
             job.failure = "unknown"
         else:
             job.failure = None
         job.updated_at = now
         if job.failure:
-            job.state = "failed" if job.failure == "unknown" else "skipped"
+            job.state = "failed" if job.failure in {"unknown", "menu"} else "skipped"
             job.due = None
             return True
         try:
@@ -182,6 +201,13 @@ async def dispatch(
             job.state = "failed"
             job.due = None
             return True
+        markup = None
+        if row.menu_button and menu_url:
+            # A direct Mini App URL works in both group and private chats.
+            label = menu_label(language or "en")
+            markup = InlineKeyboardMarkup(
+                inline_keyboard=[[InlineKeyboardButton(text=label, url=menu_url)]]
+            )
         lease(job, now)
         job.state = "sending"
         key, attempt, chat, body = job.id, job.attempts, job.chat_id, row.body
@@ -193,9 +219,11 @@ async def dispatch(
     try:
         async with asyncio.timeout(25):
             if path:
-                await photos.send(bot, chat, path, body)
+                await photos.send(bot, chat, path, body, markup)
             else:
-                await bot.send_message(chat, body, parse_mode=None, disable_web_page_preview=True)
+                await bot.send_message(
+                    chat, body, parse_mode=None, disable_web_page_preview=True, reply_markup=markup
+                )
     except TelegramRetryAfter as exc:
         failure, retry = "limit", True
         delay = max(delay, exc.retry_after)

@@ -38,6 +38,7 @@ class Draft(BaseModel):
     )
     send_time: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     active: bool = Field(strict=True)
+    menu_button: bool = Field(default=False, strict=True)
     revision: int = Field(ge=0)
     photo_token: UUID | None = None
     remove_photo: bool = False
@@ -112,7 +113,12 @@ async def save(
         if await db.get(Broadcast, uid):
             raise AppError(409, "EDIT_CONFLICT", "Рассылка уже создана")
         row = Broadcast(id=uid, restaurant_id=rid)
-    allowed = guests(await notifications.load(db, rid))
+    settings = await notifications.load(db, rid)
+    if "menu_button" in data.model_fields_set or not data.revision:
+        row.menu_button = data.menu_button
+    if row.menu_button and not settings.menu_url:
+        raise AppError(422, "BOT_MENU_REQUIRED", "Укажите ссылку на меню в настройках бота")
+    allowed = guests(settings)
     keeping_disabled = data.revision and not data.active and data.groups == row.groups
     if not keeping_disabled and not set(data.groups).issubset(allowed):
         raise AppError(422, "BROADCAST_GROUPS", "Выберите активные гостевые группы")
@@ -259,6 +265,8 @@ async def overview(db: AsyncSession, restaurant: Restaurant) -> dict[str, object
             info["at"] = when
     return {
         "timezone": restaurant.timezone,
+        "menu_url": settings.menu_url,
+        "menu_label": notifications.menu_label(restaurant.default_language_code),
         "enabled": enabled,
         "groups": allowed,
         "items": [
@@ -269,6 +277,7 @@ async def overview(db: AsyncSession, restaurant: Restaurant) -> dict[str, object
                 "revision": row.revision,
                 "photo": bool(row.photo),
                 "active": row.active,
+                "menu_button": row.menu_button,
                 "groups": row.groups,
                 "send_time": row.send_time,
                 "weekdays": row.weekdays,

@@ -20,6 +20,7 @@ class Broadcast(Base):
     send_time: Mapped[str] = mapped_column(String(5))
     groups: Mapped[list[str]] = mapped_column(JSONB)
     active: Mapped[bool]
+    menu_button: Mapped[bool] = mapped_column(server_default=text("false"))
     revision: Mapped[int]
 
 

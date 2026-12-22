@@ -28,10 +28,11 @@ class Audience:
     revision: int
     orders: set[int]
     groups: dict[str, str]
+    menu_url: str | None = None
 
     @classmethod
     def from_settings(cls, row: NotificationSettings) -> "Audience":
-        return cls(row.revision, recipients(row), guests(row))
+        return cls(row.revision, recipients(row), guests(row), row.menu_url)
 
 
 class BotSettings:
@@ -128,7 +129,7 @@ async def dispatch(db: Sessions, bot: Bot, settings: BotSettings) -> bool:
         key, generation, attempt = job.id, job.generation, job.attempts
         chat, message = job.chat_id, job.message_id
         try:
-            text, keyboard = card(restaurant, order, job)
+            text, keyboard = card(restaurant, order, job, audience.menu_url)
         except (ValueError, KeyError, OverflowError):
             job.due, job.failure = None, "invalid_card"
             logger.error("Cannot render Telegram card")

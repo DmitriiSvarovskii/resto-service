@@ -12,7 +12,7 @@ import './notifications.css'
 
 type Admin = { name: string; telegram_id: string; active: boolean; personal_notifications: boolean; manage_orders: boolean }
 type Group = { name: string; chat_id: string; active: boolean; kind: 'admin' | 'guest' }
-type Config = { revision: number; enabled: boolean; token_configured: boolean; administrators: Admin[]; groups: Group[] }
+type Config = { welcome_message: string; menu_url: string | null; revision: number; enabled: boolean; token_configured: boolean; administrators: Admin[]; groups: Group[] }
 const path = '/notifications'
 const queryKey = ['notifications'] as const
 
@@ -47,13 +47,14 @@ function BotSettings() {
   const query = useQuery({ queryKey, queryFn: ({ signal }) => get<Config>(path, signal) })
   const [draft, setDraft] = useState<Config>()
   const [token, setToken] = useState('')
+  const [testMenu, setTestMenu] = useState(false)
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
   const form = draft ?? query.data
   useDraft(!!draft, busy)
   if (!form) return <State error={query.error} retry={() => query.refetch()} />
-  const { revision, enabled, token_configured, administrators, groups } = form
+  const { revision, enabled, welcome_message, menu_url, token_configured, administrators, groups } = form
   const secret = token.trim() || undefined
   const canTest = !draft && token_configured
   function update(changes: Partial<Config>) {
@@ -76,6 +77,14 @@ function BotSettings() {
     }
   }
   function save() {
+    if (!welcome_message.trim() || [...welcome_message].length > 4096) {
+      setNotice({ text: 'bot.invalidWelcome', error: true })
+      return
+    }
+    if (menu_url && !/^https:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{3,31}(?:\/[A-Za-z0-9_]{1,64})?\?startapp$/.test(menu_url)) {
+      setNotice({ text: 'bot.menuHint', error: true })
+      return
+    }
     const ids = [...administrators.map(a => a.telegram_id), ...groups.map(g => g.chat_id)]
     if (new Set(ids).size !== ids.length || ids.some(id => Math.abs(Number(id)) >= 2 ** 52)
         || [...administrators, ...groups].some(item => !item.name.trim())) {
@@ -83,16 +92,21 @@ function BotSettings() {
       return
     }
     void run(async () => {
-      const result = await write<Config>('put', path, { revision, enabled, administrators, groups, token: secret })
+      const result = await write<Config>('put', path, {
+        revision, enabled, welcome_message, menu_url, administrators, groups, token: secret,
+      })
       await cache.cancelQueries({ queryKey })
       cache.setQueryData(queryKey, result)
+      if (result.menu_url !== query.data?.menu_url) void cache.invalidateQueries({ queryKey: ['/broadcasts'] })
       setToken('')
       setDraft(undefined)
     }, 'bot.saved')
   }
   function test(chat_id: string, allowed: boolean) {
     return <Button type="button" className="outline-btn" disabled={!canTest || !allowed}
-      onClick={() => run(() => notificationAction('test', { revision, chat_id, language: i18n.language }), 'bot.sent')}>
+      onClick={() => run(() => notificationAction('test', {
+        revision, chat_id, language: i18n.language, menu_button: !!menu_url && testMenu,
+      }), 'bot.sent')}>
       {tr('bot.test')}
     </Button>
   }
@@ -108,7 +122,20 @@ function BotSettings() {
         <div><Button type="button" className="outline-btn" disabled={!secret && !token_configured}
           onClick={() => run(() => notificationAction('check', { revision, token: secret }), 'bot.ok')}>
           {tr('bot.check')}</Button></div>
+        <label>{tr('bot.menuUrl')}
+          <Input type="url" maxLength={128} value={menu_url ?? ''} placeholder="https://t.me/your_bot?startapp"
+            onChange={e => update({ menu_url: e.target.value.trim() || null })} />
+        </label>
+        <p>{tr('bot.menuHint')}</p>
+        {menu_url && <Toggle label="bot.testMenu" value={testMenu} change={setTestMenu} />}
         <p>{tr('bot.scope')}</p><p>{tr('bot.hint')}</p>
+      </Panel>
+      <Panel title="bot.welcome">
+        <label>{tr('bot.start')}
+          <textarea className="field" rows={4} required value={welcome_message}
+            onChange={e => update({ welcome_message: e.target.value })} />
+        </label>
+        <span>{[...welcome_message].length} / 4096</span>
       </Panel>
       <Panel title="bot.admins" add={<Button type="button" className="outline-btn" disabled={administrators.length >= 100}
         onClick={() => update({ administrators: [...administrators, { name: '', telegram_id: '', active: true,

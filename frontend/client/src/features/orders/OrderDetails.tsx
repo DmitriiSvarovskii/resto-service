@@ -1,6 +1,6 @@
 import { currentLanguage, tr, num } from '../../i18n'
 import { LanguageSwitch } from '../../i18n/Language'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { BottomSheet, Button, IconButton, Notice } from '../../components/ui'
@@ -29,15 +29,17 @@ function StatusCard({ order }: { order: Order }) {
   </section>
 }
 
-export function Contents({ order }: { order: Order }) {
+export function Contents({ order, contact, address }: {
+  order: Order; contact?: ReactNode; address?: ReactNode
+}) {
   const delivery = order.fulfillment_type === 'DELIVERY'
   return <>
     <section className="order-card receiving">
       <h3>{fulfillment(order.fulfillment_type)}</h3>
       {delivery && order.delivery_area_name && <p>{tr('area.label')} · {order.delivery_area_name}</p>}
-      {delivery && order.delivery_address && <p>{order.delivery_address}</p>}
+      {delivery && order.delivery_address && <p>{address ?? order.delivery_address}</p>}
       {!delivery && order.table_number && <p>{tr('orders.table', { table: order.table_number })}</p>}
-      {order.customer_phone && <p>{order.customer_phone}</p>}
+      {contact ?? (order.customer_phone && <p>{order.customer_phone}</p>)}
       {delivery && order.courier_comment && <p><small>{tr('orders.courier')}</small>{order.courier_comment}</p>}
       {order.customer_comment && <p><small>{tr('orders.notes')}</small>{order.customer_comment}</p>}
     </section>

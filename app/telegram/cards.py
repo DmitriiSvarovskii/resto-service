@@ -37,7 +37,6 @@ LABELS = {
 }
 ACTIONS = {
     Status.CONFIRMED: ("Принять заказ", "Accept order"),
-    Status.REJECTED: ("Отклонить заказ", "Reject order"),
     Status.PREPARING: ("Начать приготовление", "Start preparing"),
     Status.READY: ("Заказ готов", "Mark ready"),
     Status.OUT_FOR_DELIVERY: ("Передать в доставку", "Send for delivery"),
@@ -51,7 +50,7 @@ def clean(value: str) -> str:
 
 
 def card(
-    restaurant: Restaurant, order: Order, job: TelegramDelivery
+    restaurant: Restaurant, order: Order, job: TelegramDelivery, menu_url: str | None = None
 ) -> tuple[str, InlineKeyboardMarkup]:
     lang = 0 if restaurant.default_language_code == "ru" else 1
     status = Status(order.status)
@@ -110,17 +109,20 @@ def card(
                 if 0 <= i < len(pages)
             ]
         )
+    label = ("Открыть заказ", "Open order")
+    if menu_url:
+        rows.append(
+            [
+                Button(
+                    text=label[lang],
+                    url=f"{menu_url}=staff_{order.id.hex}",
+                )
+            ]
+        )
+        label = ("Управлять в чате", "Manage in chat")
     if job.opened:
+        label = ("Обновить", "Refresh")
         for target in allowed_transitions(status, mode):
             rows.append([Button(text=ACTIONS[target][lang], callback_data=prefix + CODE[target])])
-    rows.append(
-        [
-            Button(
-                text=(("Обновить", "Refresh") if job.opened else ("Открыть заказ", "Open order"))[
-                    lang
-                ],
-                callback_data=prefix + "open",
-            )
-        ]
-    )
+    rows.append([Button(text=label[lang], callback_data=prefix + "open")])
     return f"{title}\n\n{pages[page]}\n{total}", InlineKeyboardMarkup(inline_keyboard=rows)

@@ -9,6 +9,7 @@ from app.modules.auth import router as auth
 from app.modules.cart import router as cart
 from app.modules.catalog import router as catalog
 from app.modules.orders import router as orders
+from app.modules.orders import staff_router
 from app.modules.restaurants import router as restaurants
 from app.modules.users import router as users
 
@@ -26,6 +27,7 @@ api_router.include_router(
     cart.router, dependencies=[Depends(localized)], responses=errors(401, 403, 404, 409)
 )
 api_router.include_router(orders.router, responses=errors(401, 403, 404, 409))
+api_router.include_router(staff_router.router, responses=errors(401, 403, 404, 409))
 api_router.include_router(admin_auth.router, responses=errors(401, 403, 415, 429))
 api_router.include_router(admin.router, responses=errors(401, 403, 404, 409))
 api_router.include_router(analytics.router, responses=errors(401, 403, 409))

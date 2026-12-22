@@ -17,7 +17,8 @@ from sqlalchemy.orm import undefer
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.validation import SafeText
-from app.modules.restaurants.models import NotificationSettings
+from app.modules.admin.broadcast_models import Broadcast
+from app.modules.restaurants.models import DEFAULT_WELCOME, NotificationSettings
 
 Name = Annotated[SafeText, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 # IDs travel as strings to preserve all digits in the browser.
@@ -47,6 +48,12 @@ class Group(Strict):
 class Configuration(Strict):
     revision: int = Field(ge=0)
     enabled: bool
+    welcome_message: SafeText = Field(default=DEFAULT_WELCOME, min_length=1, max_length=4096)
+    menu_url: str | None = Field(
+        default=None,
+        max_length=128,
+        pattern=r"^https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}(?:/[A-Za-z0-9_]{1,64})?\?startapp$",
+    )
     administrators: list[Administrator] = Field(max_length=100)
     groups: list[Group] = Field(max_length=100)
 
@@ -60,6 +67,8 @@ class Update(Configuration):
 
     @model_validator(mode="after")
     def unique_targets(self) -> Self:
+        if not self.welcome_message.strip():
+            raise ValueError("Empty welcome message")
         ids = [a.telegram_id for a in self.administrators] + [g.chat_id for g in self.groups]
         if len(set(ids)) != len(ids) or any(abs(int(i)) >= 2**52 for i in ids):
             raise ValueError("Invalid or duplicate Telegram ID")
@@ -75,6 +84,11 @@ class TestMessage(Strict):
     revision: int = Field(ge=0)
     chat_id: UserId | GroupId
     language: Literal["ru", "en"]
+    menu_button: bool = False
+
+
+def menu_label(language: str) -> str:
+    return "Открыть меню" if language == "ru" else "Open menu"
 
 
 def cipher(config: Settings) -> Fernet:
@@ -104,7 +118,8 @@ async def load(
     )
     if row is None:
         row = NotificationSettings(
-            restaurant_id=restaurant_id, revision=0, enabled=False, administrators=[], groups=[]
+            restaurant_id=restaurant_id, revision=0, enabled=False, administrators=[], groups=[],
+            welcome_message=DEFAULT_WELCOME,
         )
     if revision is not None and revision != row.revision:
         raise AppError(409, "EDIT_CONFLICT", "Настройки изменены")
@@ -116,6 +131,8 @@ def view(row: NotificationSettings) -> View:
         {
             "revision": row.revision,
             "enabled": row.enabled,
+            "welcome_message": row.welcome_message,
+            "menu_url": row.menu_url,
             "token_configured": bool(row.token_ciphertext),
             "administrators": row.administrators,
             "groups": row.groups,
@@ -129,6 +146,16 @@ async def save(session: AsyncSession, restaurant_id: UUID, data: Update, config:
         row.token_ciphertext = cipher(config).encrypt(checked(data.token).encode())
     if data.enabled and not row.token_ciphertext:
         raise AppError(422, "BOT_TOKEN", "Укажите токен бота")
+    if "menu_url" in data.model_fields_set:
+        if row.menu_url and not data.menu_url and await session.scalar(
+            select(Broadcast.id)
+            .where(Broadcast.restaurant_id == restaurant_id, Broadcast.menu_button)
+            .limit(1)
+        ):
+            raise AppError(409, "BOT_MENU_IN_USE", "Ссылка используется в рассылках")
+        row.menu_url = data.menu_url
+    if "welcome_message" in data.model_fields_set:
+        row.welcome_message = data.welcome_message
     row.enabled = data.enabled
     row.administrators = [a.model_dump() for a in data.administrators]
     row.groups = [g.model_dump() for g in data.groups]
@@ -172,7 +199,7 @@ async def diagnostic(
     session: AsyncSession, restaurant_id: UUID, data: Probe | TestMessage, config: Settings
 ) -> None:
     row = await load(session, restaurant_id, data.revision)
-    payload: dict[str, str | int] = {}
+    payload: dict[str, object] = {}
     method = "getMe"
     if isinstance(data, TestMessage):
         targets = view(row)
@@ -192,6 +219,11 @@ async def diagnostic(
                 else "Test notification delivered"
             ),
         }
+        if data.menu_button:
+            if not row.menu_url:
+                raise AppError(422, "BOT_MENU_REQUIRED", "Укажите ссылку на меню")
+            button = {"text": menu_label(data.language), "url": row.menu_url}
+            payload["reply_markup"] = {"inline_keyboard": [[button]]}
     if isinstance(data, Probe) and data.token is not None:
         token = checked(data.token)
     else:

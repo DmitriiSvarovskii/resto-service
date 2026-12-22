@@ -8,10 +8,10 @@ StartLimitBurst=5
 [Service]
 Type=simple
 User=resto-service
-WorkingDirectory=/opt/resto-service
+WorkingDirectory=/opt/resto-service/project
 Environment=APP_ENV=production
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/resto-service/.venv/bin/python -m app.telegram.worker
+ExecStart=/opt/resto-service/project/.venv/bin/python -m app.telegram.worker
 Restart=always
 RestartPreventExitStatus=78
 RestartSec=8
